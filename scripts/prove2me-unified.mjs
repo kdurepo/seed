@@ -22,7 +22,7 @@ for(const block of blocks){
   if(block.startsWith('namespace ')) ns=block.slice(10).trim();
   else if(block.startsWith('end ')) ns='';
   else if(block.startsWith('theorem ')){
-    const match=block.match(/^theorem\s+(\w+)([\s\S]*?) := ([\s\S]*)$/);
+    const match=block.match(/^theorem\s+(\w+)([\s\S]*?)\s*:=\s*([\s\S]*)$/);
     if(!match) throw Error('Cannot parse theorem: '+block.slice(0,80));
     declarations.set(ns+'.'+match[1],{namespace:ns,name:match[1],signature:match[2],block,body:match[3]});
   }
