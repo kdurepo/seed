@@ -61,7 +61,16 @@ async function request(path, opts = {}) {
     redirect: 'error',
     signal: AbortSignal.timeout(60000)
   });
-  if (!response.ok) throw new Error(path.split('?')[0] + ' HTTP ' + response.status);
+  if (!response.ok) {
+    let detail = '';
+    if (path.startsWith('/theorems')) {
+      try {
+        const e = await response.json();
+        detail = clean(JSON.stringify({message:e.message,detail:e.detail,error:e.error,errors:e.errors}));
+      } catch {}
+    }
+    throw new Error(path.split('?')[0] + ' HTTP ' + response.status + (detail ? ' ' + detail : ''));
+  }
   return response.json();
 }
 const post = (path, body) => request(path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
@@ -117,14 +126,24 @@ try {
   console.log('::add-mask::' + access);
   log('Authentication successful; platform version ' + (auth.version ?? 'unknown'));
   async function search(name, env) {
-    const r = await request('/theorems?' + new URLSearchParams({theorem_name: name, env, limit: '20'}));
+    let r;
+    try {
+      r = await request('/theorems?' + new URLSearchParams({theorem_name: name, env, limit: '20'}));
+    } catch (err) {
+      if (!err.message.includes('HTTP 400')) throw err;
+      log('Exact search failed: ' + err.message);
+      r = await request('/theorems?' + new URLSearchParams({q: name.replaceAll('_', ' '), env, limit: '50'}));
+    }
     if (!Array.isArray(r.theorems)) throw new Error('Unexpected theorem-search response');
     return r.theorems.filter(t => t.theorem_name === name);
   }
   let id = spec.id;
   if (!id) {
     const matches = await search(spec.name, 'all');
-    if (matches.length !== 1) throw new Error('Target name is absent or ambiguous; no submission made');
+    if (matches.length !== 1) {
+      log('Exact target matches: ' + JSON.stringify(matches.map(m => ({id:m.theorem_id,name:m.theorem_name,env:m.mathlib_rev,status:m.status,statement:m.formal_statement}))));
+      throw new Error('Target name is absent or ambiguous; no submission made');
+    }
     id = matches[0].theorem_id;
   }
   const target = await request('/theorems/' + encodeURIComponent(id));
