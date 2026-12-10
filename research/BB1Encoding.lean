@@ -402,6 +402,9 @@ theorem nonstops_iff (b : Bool) : (¬ Stops (!b)) ↔ b = true := by
   rw [stops_iff]
   cases b <;> decide
 
+theorem neg_eq_false_iff (b : Bool) : (!b) = false ↔ b = true := by
+  cases b <;> decide
+
 theorem one_transition (b : Bool) :
     (BB1.run (BB1.encode b) 1).halted = b := rfl
 
@@ -423,19 +426,15 @@ theorem gold_h1_iff :
     (∀ k : Nat, ¬ ∃ t : Nat, (BB1.run (goldMachine (4*k+4)) t).halted = true) ↔
     (∀ k : Nat, (!decide (∃ p : Fin (4*k+5), ∃ q : Fin (4*k+5),
       Nat.Prime p.val ∧ Nat.Prime q.val ∧ 4*k+4 = p.val+q.val)) = false) := by
-  simp only [goldMachine, ← BB1.accepts_correct, BB1.encode_correct, GoldbachBB.pairExists]
-  constructor <;> intro h k <;> specialize h k <;>
-    cases (decide (∃ p : Fin (4*k+4+1), ∃ q : Fin (4*k+4+1),
-      Nat.Prime p.val ∧ Nat.Prime q.val ∧ 4*k+4 = p.val+q.val)) <;> simp_all
+  change (∀ k : Nat, ¬ Stops (!GoldbachBB.pairExists (4*k+4))) ↔ _
+  simp only [nonstops_iff, neg_eq_false_iff, GoldbachBB.pairExists]
 
 theorem gold_h2_iff :
     (∀ k : Nat, ¬ ∃ t : Nat, (BB1.run (goldMachine (4*k+6)) t).halted = true) ↔
     (∀ k : Nat, (!decide (∃ p : Fin (4*k+7), ∃ q : Fin (4*k+7),
       Nat.Prime p.val ∧ Nat.Prime q.val ∧ 4*k+6 = p.val+q.val)) = false) := by
-  simp only [goldMachine, ← BB1.accepts_correct, BB1.encode_correct, GoldbachBB.pairExists]
-  constructor <;> intro h k <;> specialize h k <;>
-    cases (decide (∃ p : Fin (4*k+6+1), ∃ q : Fin (4*k+6+1),
-      Nat.Prime p.val ∧ Nat.Prime q.val ∧ 4*k+6 = p.val+q.val)) <;> simp_all
+  change (∀ k : Nat, ¬ Stops (!GoldbachBB.pairExists (4*k+6))) ↔ _
+  simp only [nonstops_iff, neg_eq_false_iff, GoldbachBB.pairExists]
 
 theorem gold_bounded_nonhalt (n : Nat) (hn : 4 ≤ n)
     (hb : n ≤ 102) (he : Even n) :
