@@ -63,9 +63,22 @@ let token;
 const clean=s=>String(s??'').replace(/p2m_[\w.-]+/g,'[redacted]').replace(/eyJ[\w.-]+/g,'[redacted]').slice(0,3000);
 function log(s){console.log(clean(s));if(process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,clean(s)+'\n\n');}
 async function req(path,opts={}){
-  const r=await fetch(API+path,{...opts,headers:{...(token?{Authorization:'Bearer '+token}:{}),...opts.headers},redirect:'error',signal:AbortSignal.timeout(60000)});
-  if(!r.ok) throw Error(path.split('?')[0]+' HTTP '+r.status);
-  return r.json();
+  const safe=(opts.method??'GET')==='GET';
+  for(let attempt=0;attempt<6;attempt++){
+    try{
+      const r=await fetch(API+path,{...opts,headers:{...(token?{Authorization:'Bearer '+token}:{}),...opts.headers},redirect:'error',signal:AbortSignal.timeout(60000)});
+      if(!r.ok){
+        const err=Error(path.split('?')[0]+' HTTP '+r.status);
+        err.status=r.status;
+        throw err;
+      }
+      return await r.json();
+    }catch(err){
+      if(!safe||attempt===5||(err.status&&err.status!==429&&err.status<500)) throw err;
+      log('Retry read '+path.split('?')[0]+' ('+(attempt+1)+'): '+err.message);
+      await sleep(1500*2**attempt);
+    }
+  }
 }
 const post=(path,body)=>req(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
 async function poll(path,pending,label){
@@ -110,10 +123,23 @@ async function main(){
     if(norm(d.definition)!==norm(definition)) throw Error('Existing definition differs from verified source');
     log('Reusing definition '+DEF);
   }
+  const recovery={
+    seed_bb1_max_halting_time:'ec218ab8-d092-4647-b9bf-4258d3bad8fa',
+    seed_bb1_collatz_four_one_descent:'748ec369-ccf4-46da-b776-667f4556cca5',
+    seed_bb1_collatz_three_mod_four_bridge:'36d492b9-3c92-417f-a621-fb43d32f7170',
+    seed_bb1_goldbach_even_through_102:'aff0f3b9-f3dc-4b78-97ba-946ce63f7831',
+    seed_bb1_legendre_through_25:'f8a53c63-7152-4a27-a642-7d347b20f80d',
+    seed_bb1_twin_candidate_count_bounded:'85056ed1-da42-4845-b995-8ca5e1ad2df1',
+    seed_bb1_twin_comparison_bounded:'41025479-0ca9-48a2-af7e-67b211c6cc82'
+  };
   const missing=[];
   for(const j of jobs){
     const matches=await find('theorems',j.id);
-    if(matches.length===0) missing.push(j);
+    if(matches.length===0){
+      const v=await poll('/publish-jobs/'+recovery[j.id],['PENDING','COMPILING'],'Recover '+j.id);
+      if(v.status==='PUBLISHED'&&v.theorem_id) j.theoremId=v.theorem_id;
+      else {log('Prior publication not successful: '+j.id+'; inspect before republishing');process.exitCode=1;}
+    }
     else if(matches.length===1 && norm(matches[0].formal_statement)===norm(j.problem.formal_statement)) j.theoremId=matches[0].theorem_id;
     else throw Error('Existing theorem ambiguous or changed: '+j.id);
   }
@@ -137,8 +163,16 @@ async function main(){
       if(t.theorem_name!==j.id||norm(t.formal_statement)!==norm(j.problem.formal_statement)) throw Error('Target signature changed');
       if(t.status==='Proved'){log(j.id+': already Proved');continue;}
       if(t.status!=='Open') throw Error('Target not Open');
-      const past=await req('/theorems/'+j.theoremId+'/submissions?status=ACCEPTED');
+      const past=await req('/theorems/'+j.theoremId+'/submissions');
       if(past.submissions?.some(x=>x.status==='ACCEPTED')){log(j.id+': existing accepted proof');continue;}
+      const pending=past.submissions?.find(x=>['PENDING','COMPILING','RUNNING'].includes(x.status));
+      if(pending){
+        const pendingId=pending.submission_id??pending.id;
+        if(!pendingId)throw Error('Existing pending submission has no ID');
+        const v=await poll('/verify?'+new URLSearchParams({submission_id:pendingId}),['PENDING','COMPILING','RUNNING'],j.id);
+        if(v.status!=='ACCEPTED')process.exitCode=1;
+        continue;
+      }
       const form=new FormData();
       form.set('theorem_id',j.theoremId);
       form.set('file',new Blob([j.solution],{type:'text/plain'}),'solution.lean');
