@@ -137,16 +137,24 @@ try {
     if (!Array.isArray(r.theorems)) throw new Error('Unexpected theorem-search response');
     return r.theorems.filter(t => t.theorem_name === name);
   }
+  const environments = await request('/environments');
+  if (!Array.isArray(environments.environments)) throw new Error('Unexpected environment list');
+  const active = environments.environments.filter(e => e.is_active !== false && e.active !== false);
+  const activeRevs = new Set(active.map(e => e.mathlib_rev));
+  log('Available environments: ' + JSON.stringify(active.map(e => ({rev:e.mathlib_rev,default:e.is_default,toolchain:e.toolchain}))));
   let id = spec.id;
-  if (!id) {
+  let target = id ? await request('/theorems/' + encodeURIComponent(id)) : null;
+  if (!target || !activeRevs.has(target.mathlib_rev)) {
     const matches = await search(spec.name, 'all');
-    if (matches.length !== 1) {
-      log('Exact target matches: ' + JSON.stringify(matches.map(m => ({id:m.theorem_id,name:m.theorem_name,env:m.mathlib_rev,status:m.status,statement:m.formal_statement}))));
-      throw new Error('Target name is absent or ambiguous; no submission made');
-    }
-    id = matches[0].theorem_id;
+    const usable = matches.filter(m => activeRevs.has(m.mathlib_rev) && m.status === 'Open');
+    const preferred = usable.filter(m => active.some(e => e.mathlib_rev === m.mathlib_rev && e.is_default));
+    const choices = preferred.length ? preferred : usable;
+    log('Exact target matches: ' + JSON.stringify(matches.map(m => ({id:m.theorem_id,name:m.theorem_name,env:m.mathlib_rev,status:m.status}))));
+    if (choices.length !== 1) throw new Error('No unique active-environment copy of target; no submission made');
+    id = choices[0].theorem_id;
+    target = await request('/theorems/' + encodeURIComponent(id));
   }
-  const target = await request('/theorems/' + encodeURIComponent(id));
+  if (!activeRevs.has(target.mathlib_rev)) throw new Error('Target environment inactive');
   if (target.theorem_name !== spec.name) throw new Error('Target name mismatch');
   if (target.status !== 'Open') { log('Target is not open: ' + target.status); process.exit(0); }
   const rev = target.mathlib_rev;
