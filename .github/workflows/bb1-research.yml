@@ -5,6 +5,7 @@ on:
     paths:
       - 'research/BB1Progress.lean'
       - 'research/BB1Encoding.lean'
+      - 'research/BB1SAT.lean'
       - '.github/workflows/bb1-research.yml'
   workflow_dispatch:
 permissions:
@@ -35,6 +36,7 @@ jobs:
         run: |
           set -euo pipefail
           lake env lean ../research/BB1Encoding.lean 2>&1 | tee ../lean-verdict.txt
+          lake env lean ../research/BB1SAT.lean 2>&1 | tee -a ../lean-verdict.txt
           if grep -E 'sorryAx|declaration uses .sorry.|error:' ../lean-verdict.txt; then exit 1; fi
       - uses: actions/upload-artifact@v4
         if: always()
