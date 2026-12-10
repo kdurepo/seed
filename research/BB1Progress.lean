@@ -1,0 +1,398 @@
+import Mathlib
+
+namespace BB1
+
+structure Command where
+  write : Bool
+  right : Bool
+  stop : Bool
+  deriving DecidableEq, Repr
+
+structure Machine where
+  onZero : Command
+  onOne : Command
+  deriving DecidableEq, Repr
+
+structure Config where
+  head : Int
+  tape : Int → Bool
+  halted : Bool
+
+def initial : Config := ⟨0, fun _ => false, false⟩
+
+def step (M : Machine) (c : Config) : Config :=
+  if c.halted then c else
+    let a := if c.tape c.head then M.onOne else M.onZero
+    ⟨c.head + (if a.right then 1 else -1),
+      fun i => if i = c.head then a.write else c.tape i, a.stop⟩
+
+def run (M : Machine) : Nat → Config
+  | 0 => initial
+  | k+1 => step M (run M k)
+
+def ahead (M : Machine) (c : Config) : Prop :=
+  c.halted = false ∧
+  ∀ i : Int, (if M.onZero.right then c.head ≤ i else i ≤ c.head) →
+    c.tape i = false
+
+theorem initial_ahead (M : Machine) : ahead M initial := by
+  exact ⟨rfl, fun _ _ => rfl⟩
+
+theorem step_ahead (M : Machine) (h : M.onZero.stop = false)
+    (c : Config) (hc : ahead M c) : ahead M (step M c) := by
+  rcases hc with ⟨hh, hb⟩
+  have hz : c.tape c.head = false := by
+    apply hb
+    split <;> omega
+  simp only [step, hh, Bool.false_eq_true, if_false, hz]
+  refine ⟨h, ?_⟩
+  intro i hi
+  by_cases hd : M.onZero.right = true
+  · simp [hd] at hi
+    have hne : i ≠ c.head := by omega
+    simp only [hne, if_false]
+    apply hb
+    simp [hd]
+    omega
+  · have hf : M.onZero.right = false := by
+      cases he : M.onZero.right <;> simp_all
+    simp [hf] at hi
+    have hne : i ≠ c.head := by omega
+    simp only [hne, if_false]
+    apply hb
+    simp [hf]
+    omega
+
+theorem run_ahead (M : Machine) (h : M.onZero.stop = false)
+    (k : Nat) : ahead M (run M k) := by
+  induction k with
+  | zero => exact initial_ahead M
+  | succ k ih => exact step_ahead M h _ ih
+
+def accepts (M : Machine) : Bool := M.onZero.stop
+
+theorem accepts_correct (M : Machine) :
+    accepts M = true ↔ ∃ k : Nat, (run M k).halted = true := by
+  constructor
+  · intro h
+    exact ⟨1, by simpa [run, step, initial, accepts] using h⟩
+  · rintro ⟨k, hk⟩
+    cases h : M.onZero.stop with
+    | false =>
+      have hh := (run_ahead M h k).1
+      rw [hh] at hk
+      contradiction
+    | true => exact h
+
+def encode (b : Bool) : Machine :=
+  ⟨⟨true, true, b⟩, ⟨true, true, false⟩⟩
+
+theorem encode_correct (b : Bool) : accepts (encode b) = b := rfl
+
+/-- First entry into the halting state, measured in transitions. -/
+def FirstHaltsAt (M : Machine) (k : Nat) : Prop :=
+  (run M k).halted = true ∧
+    ∀ j : Nat, j < k → (run M j).halted = false
+
+/-- Every halting one-state, two-symbol blank-tape machine stops at step 1. -/
+theorem first_halt_iff (M : Machine) (k : Nat) :
+    FirstHaltsAt M k ↔ k = 1 ∧ accepts M = true := by
+  constructor
+  · rintro ⟨hh, hb⟩
+    have ha := (accepts_correct M).mpr ⟨k, hh⟩
+    have h1 : (run M 1).halted = true := by
+      simpa [run, step, initial, accepts] using ha
+    have hk0 : k ≠ 0 := by
+      intro hz
+      subst k
+      simp [run, initial] at hh
+    have hle : k ≤ 1 := by
+      by_contra hn
+      have hf := hb 1 (by omega)
+      simp [h1] at hf
+    exact ⟨by omega, ha⟩
+  · rintro ⟨rfl, ha⟩
+    refine ⟨?_, ?_⟩
+    · simpa [run, step, initial, accepts] using ha
+    · intro j hj
+      have hj0 : j = 0 := by omega
+      subst j
+      rfl
+
+/-- The maximum first-halting time is exactly 1: both attainment and upper bound. -/
+theorem busy_beaver_one :
+    (∃ M : Machine, FirstHaltsAt M 1) ∧
+    ∀ (M : Machine) (k : Nat), FirstHaltsAt M k → k ≤ 1 := by
+  constructor
+  · exact ⟨encode true, (first_halt_iff (encode true) 1).mpr ⟨rfl, rfl⟩⟩
+  · intro M k h
+    exact le_of_eq ((first_halt_iff M k).mp h).1
+
+end BB1
+
+namespace GoldbachBB
+
+def pairExists (n : Nat) : Bool :=
+  decide (∃ p : Fin (n + 1), ∃ q : Fin (n + 1),
+    Nat.Prime p.val ∧ Nat.Prime q.val ∧ n = p.val + q.val)
+
+theorem pair_correct (n : Nat) :
+    pairExists n = true ↔ ∃ p q : Nat, Nat.Prime p ∧ Nat.Prime q ∧ n = p + q := by
+  unfold pairExists
+  rw [decide_eq_true_eq]
+  constructor
+  · rintro ⟨p, q, hp, hq, he⟩
+    exact ⟨p.val, q.val, hp, hq, he⟩
+  · rintro ⟨p, q, hp, hq, he⟩
+    exact ⟨⟨p, by omega⟩, ⟨q, by omega⟩, hp, hq, he⟩
+
+def machine (k : Nat) : BB1.Machine :=
+  BB1.encode (!pairExists (2 * k + 4))
+
+theorem machine_nonhalt (k : Nat) :
+    (¬ ∃ t : Nat, (BB1.run (machine k) t).halted = true) ↔
+    ∃ p q : Nat, Nat.Prime p ∧ Nat.Prime q ∧ 2 * k + 4 = p + q := by
+  rw [← BB1.accepts_correct, machine, BB1.encode_correct, ← pair_correct]
+  cases pairExists (2 * k + 4) <;> decide
+
+/-- A scanner halts by stage k iff a counterexample was found among
+the first k+1 even inputs. This is a finite executable decision. -/
+def haltedBy (k : Nat) : Bool :=
+  decide (∃ i : Fin (k + 1), BB1.accepts (machine i.val) = true)
+
+theorem scanner_nonhalt :
+    (∀ k : Nat, haltedBy k = false) ↔
+    (∀ k : Nat, ¬ ∃ t : Nat, (BB1.run (machine k) t).halted = true) := by
+  constructor
+  · intro h k ht
+    have ha := (BB1.accepts_correct (machine k)).mpr ht
+    have hd : haltedBy k = true := by
+      unfold haltedBy
+      exact decide_eq_true ⟨⟨k, Nat.lt_succ_self k⟩, ha⟩
+    have hf := h k
+    rw [hd] at hf
+    contradiction
+  · intro h k
+    cases he : haltedBy k with
+    | false => rfl
+    | true =>
+      have hx : ∃ i : Fin (k + 1), BB1.accepts (machine i.val) = true := by
+        simpa only [haltedBy, decide_eq_true_eq] using he
+      obtain ⟨i, hi⟩ := hx
+      exact False.elim (h i.val ((BB1.accepts_correct (machine i.val)).mp hi))
+
+theorem goldbach_positive_iff :
+    (∀ k : Nat, haltedBy k = false) ↔
+      (∀ n : Nat, 2 < n → Even n → ∃ p q : Nat, Nat.Prime p ∧ Nat.Prime q ∧ n = p + q) := by
+  rw [scanner_nonhalt]
+  constructor
+  · intro h n hn he
+    obtain ⟨a, ha⟩ := he
+    have hn' : n = 2 * (a - 2) + 4 := by omega
+    rw [hn']
+    exact (machine_nonhalt (a - 2)).mp (h (a - 2))
+  · intro h k
+    apply (machine_nonhalt k).mpr
+    apply h (2 * k + 4)
+    · omega
+    · exact ⟨k + 2, by omega⟩
+
+end GoldbachBB
+
+namespace BB1Progress
+
+def step (n : Nat) : Nat := if Even n then n/2 else 3*n+1
+
+theorem four_one (k : Nat) :
+    (step^[3]) (4*k+1) = 3*k+1 := by
+  have hodd : ¬ Even (4*k+1) := by
+    rintro ⟨a, ha⟩
+    omega
+  have he1 : Even (12*k+4) := ⟨6*k+2, by omega⟩
+  have he2 : Even (6*k+2) := ⟨3*k+1, by omega⟩
+  have h1 : step (4*k+1) = 12*k+4 := by
+    simp only [step, if_neg hodd]
+    omega
+  have h2 : step (12*k+4) = 6*k+2 := by
+    simp only [step, if_pos he1]
+    omega
+  have h3 : step (6*k+2) = 3*k+1 := by
+    simp only [step, if_pos he2]
+    omega
+  simp only [Function.iterate_succ_apply, Function.iterate_zero, id_eq, h1, h2, h3]
+
+theorem four_one_descent (k : Nat) (hk : 0 < k) :
+    (step^[3]) (4*k+1) < 4*k+1 := by
+  rw [four_one]
+  omega
+
+theorem collatz_from_three_mod_four
+    (h3 : ∀ k : Nat, ∃ t : Nat, (step^[t]) (4*k+3) = 1) :
+    ∀ n : Nat, 0 < n → ∃ t : Nat, (step^[t]) n = 1 := by
+  intro n
+  induction n using Nat.strong_induction_on with
+  | h n ih =>
+    intro hn
+    by_cases hn1 : n = 1
+    · subst n
+      exact ⟨0, rfl⟩
+    by_cases he : n % 2 = 0
+    · have hev : Even n := ⟨n/2, by omega⟩
+      have hs : step n = n/2 := by simp [step, hev]
+      obtain ⟨t, ht⟩ := ih (n/2) (by omega) (by omega)
+      exact ⟨t+1, by simpa only [Function.iterate_succ_apply, hs] using ht⟩
+    · by_cases hm : n % 4 = 1
+      · have e : n = 4*(n/4)+1 := by omega
+        have hs : (step^[3]) n = 3*(n/4)+1 := by
+          calc
+            (step^[3]) n = (step^[3]) (4*(n/4)+1) := congrArg (step^[3]) e
+            _ = 3*(n/4)+1 := four_one _
+        obtain ⟨t, ht⟩ := ih (3*(n/4)+1) (by omega) (by omega)
+        exact ⟨t+3, by simpa only [Function.iterate_add_apply, hs] using ht⟩
+      · have e : n = 4*(n/4)+3 := by omega
+        obtain ⟨t, ht⟩ := h3 (n/4)
+        exact ⟨t, by simpa only [← e] using ht⟩
+
+theorem goldbach_4_bounded (k : Nat) (hk : k < 25) :
+    GoldbachBB.pairExists (4*k+4) = true := by
+  apply (GoldbachBB.pair_correct _).mpr
+  interval_cases k
+  · exact ⟨2, 2, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨3, 5, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨5, 7, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨3, 13, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨3, 17, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨5, 19, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨5, 23, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨3, 29, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨5, 31, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨3, 37, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨3, 41, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨5, 43, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨5, 47, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨3, 53, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨7, 53, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨3, 61, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨7, 61, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨5, 67, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨3, 73, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨7, 73, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨5, 79, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨5, 83, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨3, 89, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨7, 89, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨3, 97, by norm_num, by norm_num, by norm_num⟩
+
+theorem goldbach_6_bounded (k : Nat) (hk : k < 25) :
+    GoldbachBB.pairExists (4*k+6) = true := by
+  apply (GoldbachBB.pair_correct _).mpr
+  interval_cases k
+  · exact ⟨3, 3, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨3, 7, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨3, 11, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨5, 13, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨3, 19, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨3, 23, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨7, 23, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨3, 31, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨7, 31, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨5, 37, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨3, 43, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨3, 47, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨7, 47, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨5, 53, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨3, 59, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨5, 61, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨3, 67, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨3, 71, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨5, 73, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨3, 79, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨3, 83, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨7, 83, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨5, 89, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨19, 79, by norm_num, by norm_num, by norm_num⟩
+  · exact ⟨5, 97, by norm_num, by norm_num, by norm_num⟩
+
+theorem goldbach_even_through_102 (n : Nat) (hn : 4 ≤ n)
+    (hmax : n ≤ 102) (he : Even n) :
+    GoldbachBB.pairExists n = true := by
+  obtain ⟨a, ha⟩ := he
+  by_cases hm : n % 4 = 0
+  · have e : n = 4*(n/4-1)+4 := by omega
+    calc
+      GoldbachBB.pairExists n = GoldbachBB.pairExists (4*(n/4-1)+4) := congrArg GoldbachBB.pairExists e
+      _ = true := goldbach_4_bounded _ (by omega)
+  · have e : n = 4*(n/4-1)+6 := by omega
+    calc
+      GoldbachBB.pairExists n = GoldbachBB.pairExists (4*(n/4-1)+6) := congrArg GoldbachBB.pairExists e
+      _ = true := goldbach_6_bounded _ (by omega)
+
+def legendreBit (n : Nat) : Bool :=
+  decide (∃ p : Fin ((n+1)^2), n^2 < p.val ∧ Nat.Prime p.val)
+
+theorem legendre_bounded (n : Nat) (hn : 1 ≤ n) (hmax : n ≤ 25) :
+    legendreBit n = true := by
+  unfold legendreBit
+  apply decide_eq_true
+  interval_cases n
+  · exact ⟨⟨2, by norm_num⟩, by norm_num, by norm_num⟩
+  · exact ⟨⟨5, by norm_num⟩, by norm_num, by norm_num⟩
+  · exact ⟨⟨11, by norm_num⟩, by norm_num, by norm_num⟩
+  · exact ⟨⟨17, by norm_num⟩, by norm_num, by norm_num⟩
+  · exact ⟨⟨29, by norm_num⟩, by norm_num, by norm_num⟩
+  · exact ⟨⟨37, by norm_num⟩, by norm_num, by norm_num⟩
+  · exact ⟨⟨53, by norm_num⟩, by norm_num, by norm_num⟩
+  · exact ⟨⟨67, by norm_num⟩, by norm_num, by norm_num⟩
+  · exact ⟨⟨83, by norm_num⟩, by norm_num, by norm_num⟩
+  · exact ⟨⟨101, by norm_num⟩, by norm_num, by norm_num⟩
+  · exact ⟨⟨127, by norm_num⟩, by norm_num, by norm_num⟩
+  · exact ⟨⟨149, by norm_num⟩, by norm_num, by norm_num⟩
+  · exact ⟨⟨173, by norm_num⟩, by norm_num, by norm_num⟩
+  · exact ⟨⟨197, by norm_num⟩, by norm_num, by norm_num⟩
+  · exact ⟨⟨227, by norm_num⟩, by norm_num, by norm_num⟩
+  · exact ⟨⟨257, by norm_num⟩, by norm_num, by norm_num⟩
+  · exact ⟨⟨293, by norm_num⟩, by norm_num, by norm_num⟩
+  · exact ⟨⟨331, by norm_num⟩, by norm_num, by norm_num⟩
+  · exact ⟨⟨367, by norm_num⟩, by norm_num, by norm_num⟩
+  · exact ⟨⟨401, by norm_num⟩, by norm_num, by norm_num⟩
+  · exact ⟨⟨443, by norm_num⟩, by norm_num, by norm_num⟩
+  · exact ⟨⟨487, by norm_num⟩, by norm_num, by norm_num⟩
+  · exact ⟨⟨541, by norm_num⟩, by norm_num, by norm_num⟩
+  · exact ⟨⟨577, by norm_num⟩, by norm_num, by norm_num⟩
+  · exact ⟨⟨631, by norm_num⟩, by norm_num, by norm_num⟩
+
+def candidateCount (X : Nat) : Nat :=
+  ((Finset.range X).filter (fun p =>
+      decide (Nat.Prime p ∧ ∀ d : Fin (p+3),
+        2 ≤ d.val → d.val^10 ≤ p+2 → ¬ d.val ∣ p+2) = true)).card
+
+def twinCount (X : Nat) : Nat :=
+  ((Finset.range X).filter (fun p =>
+      decide (Nat.Prime p ∧ Nat.Prime (p+2)) = true)).card
+
+theorem twin_h1_bounded (K : Nat) (hk : K ≤ 5) :
+    ∃ X : Nat, K ≤ candidateCount X := by
+  have h : 5 ≤ candidateCount 30 := by decide
+  exact ⟨30, le_trans hk h⟩
+
+theorem twin_h2_bounded (B : Nat) :
+    ∃ C : Nat, 0 < C ∧ ∀ X : Nat, X ≤ B →
+      candidateCount X ≤ C * twinCount X + C := by
+  refine ⟨B+1, by omega, ?_⟩
+  intro X hx
+  have hc : candidateCount X ≤ X := by
+    unfold candidateCount
+    calc
+      _ ≤ (Finset.range X).card := Finset.card_le_card (Finset.filter_subset _ _)
+      _ = X := Finset.card_range _
+  omega
+
+end BB1Progress
+
+#print axioms BB1.busy_beaver_one
+#print axioms BB1Progress.four_one_descent
+#print axioms BB1Progress.collatz_from_three_mod_four
+#print axioms BB1Progress.goldbach_even_through_102
+#print axioms BB1Progress.legendre_bounded
+#print axioms BB1Progress.twin_h1_bounded
+#print axioms BB1Progress.twin_h2_bounded
