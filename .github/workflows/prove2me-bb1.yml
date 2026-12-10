@@ -1,0 +1,64 @@
+name: Prove2Me BB1 verified proofs
+on:
+  push:
+    branches: [prove2me-submit]
+    paths:
+      - 'scripts/prove2me-bb1.mjs'
+      - '.github/workflows/prove2me-bb1.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: prove2me-bb1
+  cancel-in-progress: false
+jobs:
+  verify-and-submit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare exact Lean declarations
+        run: |
+          node --check scripts/prove2me-bb1.mjs
+          node scripts/prove2me-bb1.mjs --dry-run
+      - uses: actions/checkout@v4
+        with:
+          repository: leanprover-community/mathlib4
+          ref: 0df444a360eaa60ab8c11dca51a86af692955474
+          path: mathlib
+          persist-credentials: false
+      - name: Install pinned Lean
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Fetch Mathlib cache
+        working-directory: mathlib
+        run: |
+          lean --version
+          lake exe cache get
+      - name: Check generated proof files
+        working-directory: mathlib
+        run: |
+          set -euo pipefail
+          for proof in ../prove2me-generated/*.lean; do
+            echo "Checking $proof"
+            if [[ "$proof" != */SeedBB1Core.lean ]]; then
+              printf '\n#print axioms solution\n' >> "$proof"
+            fi
+            lake env lean "$proof" 2>&1 | tee -a ../bb1-proof-verdict.txt
+          done
+          if grep -E 'sorryAx|declaration uses .sorry.|error:' ../bb1-proof-verdict.txt; then exit 1; fi
+      - name: Publish and submit verified statements
+        env:
+          PROVE2ME_API_KEY: ${{ secrets.PROVE2ME_API_KEY }}
+        run: node scripts/prove2me-bb1.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bb1-verified-proof-files
+          path: |
+            prove2me-generated/
+            bb1-proof-verdict.txt
