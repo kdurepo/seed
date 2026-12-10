@@ -1,0 +1,85 @@
+name: Capture public research profiles
+on:
+  push:
+    branches: [prove2me-submit]
+    paths:
+      - '.github/workflows/research-profile-capture.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install browser
+        run: |
+          npm install playwright
+          npx playwright install --with-deps chromium
+      - name: Capture actual pages
+        run: |
+          mkdir -p captures
+          cat > capture.mjs <<'JS'
+          import { chromium } from 'playwright';
+          import fs from 'node:fs';
+          const browser = await chromium.launch({headless:true,args:['--no-sandbox']});
+          const context = await browser.newContext({viewport:{width:1500,height:1050},deviceScaleFactor:1.5,locale:'en-US'});
+          const pages = [
+            ['left-to-solve-profile','https://lefttosolve.com/a/kdurepo'],
+            ['prove2me-profile','https://prove2.me/users/kdu0309-7383b89e-74f0-444f-9ef0-68d6d8b4182f?tab=theorems']
+          ];
+          const results=[];
+          async function snap(page,name) {
+            await page.waitForTimeout(1500);
+            await page.screenshot({path:'captures/'+name+'.png',fullPage:true,animations:'disabled'});
+            const body=await page.locator('body').innerText();
+            fs.writeFileSync('captures/'+name+'.txt',body);
+            results.push({name,url:page.url(),title:await page.title(),text:body.slice(0,1600)});
+          }
+          for(const [name,url] of pages){
+            const page=await context.newPage();
+            try{
+              const res=await page.goto(url,{waitUntil:'domcontentloaded',timeout:45000});
+              await page.waitForTimeout(3000);
+              console.log(name,'HTTP',res?.status(),page.url());
+              await snap(page,name);
+              if(name==='left-to-solve-profile'){
+                const tab=page.getByRole('tab',{name:/submissions/i}).or(page.getByRole('button',{name:/^submissions/i})).or(page.getByRole('link',{name:/^submissions/i})).first();
+                if(await tab.count()){
+                  await tab.click({timeout:5000}).catch(()=>{});
+                  await snap(page,'left-to-solve-submissions');
+                  const input=page.locator('input').filter({visible:true}).first();
+                  if(await input.count()){
+                    for(const pr of ['207561','238484','238708','238711','238716','242486','234443']){
+                      await input.fill(pr).catch(()=>{});
+                      await page.waitForTimeout(1200);
+                      await snap(page,'left-to-solve-pr-'+pr);
+                    }
+                    await input.fill('').catch(()=>{});
+                  }
+                }
+              }else{
+                const tab=page.getByRole('tab',{name:/theorems/i}).or(page.getByRole('button',{name:/^theorems/i})).or(page.getByRole('link',{name:/^theorems/i})).first();
+                if(await tab.count()){
+                  await tab.click({timeout:5000}).catch(()=>{});
+                  await snap(page,'prove2me-theorems');
+                }
+              }
+            }catch(e){console.error(name,e.message);results.push({name,error:e.message})}
+            await page.close();
+          }
+          fs.writeFileSync('captures/capture-report.json',JSON.stringify(results,null,2));
+          await browser.close();
+          console.log(JSON.stringify(results.map(({name,url,title,text,error})=>({name,url,title,excerpt:text?.slice(0,350),error})),null,2));
+          if(!results.some(x=>x.name==='left-to-solve-profile'&&!x.error)||!results.some(x=>x.name==='prove2me-profile'&&!x.error)) process.exitCode=1;
+          JS
+          node capture.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: actual-site-captures
+          path: captures/
+          if-no-files-found: error
