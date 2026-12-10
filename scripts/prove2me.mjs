@@ -84,7 +84,11 @@ function solution() {
   const imports = ['import Mathlib', ...(kind === 'collatz' ? ['import Definitions.Def_collatzStepMap'] : []), ...childNames.map(n => 'import Theorems.Thm_' + n)].join('\n');
   let helper = '';
   if (kind === 'goldbach') helper = original.slice(original.indexOf('theorem nonhalt_correct'), original.indexOf('def H1 : Prop')).trim() + '\n\n';
-  let body = original.slice(original.indexOf('theorem main :')).split(':= by\n')[1].split(/\nend OMA\./)[0].trimEnd();
+  const main = original.slice(original.indexOf('theorem main :'));
+  const marker = ':= by\n';
+  const start = main.indexOf(marker);
+  if (start < 0) throw new Error('Original main proof not found');
+  let body = main.slice(start + marker.length).split(/\nend OMA\./)[0].trimEnd();
   if (kind === 'goldbach') {
     body = body.replace('intro h1 h2 n hn he', 'intro n hn he').replace('Nat.prime_iff.mp hp, Nat.prime_iff.mp hq', 'hp, hq');
   } else if (kind === 'twin') {
