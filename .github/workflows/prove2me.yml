@@ -1,0 +1,35 @@
+name: Prove2Me
+on:
+  push:
+    branches: [prove2me-submit]
+    paths:
+      - '.github/workflows/prove2me.yml'
+      - 'scripts/prove2me.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: prove2me-submit
+  cancel-in-progress: false
+jobs:
+  submit:
+    name: Submit ${{ matrix.mission }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        mission: [goldbach, twin, collatz]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check client syntax and prepare proof
+        run: |
+          node --check scripts/prove2me.mjs
+          node scripts/prove2me.mjs ${{ matrix.mission }} --dry-run
+      - name: Publish missing hypotheses and verify sketch
+        env:
+          PROVE2ME_API_KEY: ${{ secrets.PROVE2ME_API_KEY }}
+        run: node scripts/prove2me.mjs ${{ matrix.mission }}
