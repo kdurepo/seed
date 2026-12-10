@@ -165,12 +165,16 @@ theorem key_correct (n : Nat) (F : (Fin n → Bool) → Bool) :
       | false =>
         left
         refine ⟨fun i => a i.succ, ?_⟩
-        rw [← h, e]
+        have ef : Fin.cases false (fun i : Fin n => a i.succ) = a := by
+          simpa only [h] using e
+        rw [ef]
         exact ha
       | true =>
         right
         refine ⟨fun i => a i.succ, ?_⟩
-        rw [← h, e]
+        have ef : Fin.cases true (fun i : Fin n => a i.succ) = a := by
+          simpa only [h] using e
+        rw [ef]
         exact ha
 
 -- Same convention as Goldbach: stop exactly on failure of existence.
