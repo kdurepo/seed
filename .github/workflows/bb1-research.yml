@@ -1,0 +1,42 @@
+name: BB1 research verification
+on:
+  push:
+    branches: [prove2me-submit]
+    paths:
+      - 'research/BB1Progress.lean'
+      - '.github/workflows/bb1-research.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: leanprover-community/mathlib4
+          ref: 0df444a360eaa60ab8c11dca51a86af692955474
+          path: mathlib
+          persist-credentials: false
+      - name: Install pinned Lean
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Fetch Mathlib cache
+        working-directory: mathlib
+        run: |
+          lean --version
+          lake exe cache get
+      - name: Check every declaration and axiom
+        working-directory: mathlib
+        run: |
+          set -euo pipefail
+          lake env lean ../research/BB1Progress.lean 2>&1 | tee ../lean-verdict.txt
+          if grep -E 'sorryAx|declaration uses .sorry.|error:' ../lean-verdict.txt; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bb1-verification
+          path: lean-verdict.txt
