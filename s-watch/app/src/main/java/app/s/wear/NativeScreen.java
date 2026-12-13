@@ -9,7 +9,7 @@ import android.view.View;
 final class NativeScreen extends View {
     interface Actions { void listen(); void settings(); void sensors(); void phone(); void layer(); }
 
-    static final String[] LAYERS = {"전신 복원", "혈류 맥파장", "전위장 · ECG", "신뢰도 지도", "PINN 추정"};
+    static final String[] LAYERS = {"전신 복원", "혈류 맥파장", "전위장 · ECG", "신뢰도 지도", "PINN 전위장"};
     static final int[] LAYER_COLOR = {0xff8fe3d6, 0xffff7a7a, 0xffffc067, 0xff7cf0c2, 0xffb69cff};
 
     final Actions actions;

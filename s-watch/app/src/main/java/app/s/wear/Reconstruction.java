@@ -30,6 +30,8 @@ final class Reconstruction {
     final KirchhoffNetwork net = new KirchhoffNetwork();
     final PoseEstimator pose = new PoseEstimator();
     final PersonalModel personal = pose.personal;
+    final BodyPINN pinn;
+    static int PINN_ITERATIONS = 8;
     private double lastBeat;
     final int[] nodes;            // virtual-sensor nodes
     final KirchhoffHelmholtz electric, blood;
@@ -44,6 +46,7 @@ final class Reconstruction {
         KirchhoffNetwork.Estimate estimate; float[] electricGain, electricConf; double electricPeak = 1, kcl, khError = Double.NaN;
         double[] probe = new double[PROBES.length], probeDirect = new double[PROBES.length];
         double pwv = PWV;
+        float[] pinnElectric, pinnElectricConf, fusedGain, fusedConf; double pinnQuality;
         // PPG
         String ppgSource = ""; boolean ppgTemplate; double[] ppgT = new double[0], ppgV = new double[0]; double ppgMean, ppgSd = 1, bpm;
         float[] bloodConf; double[] bloodNoise;
@@ -91,6 +94,7 @@ final class Reconstruction {
         for (int j = 0; j < amp.length; j++) pulseAmp[j] = amp[j] / ref;
         path = KirchhoffNetwork.pathFromHeart();
         bloodValues = new double[nodes.length];
+        pinn = new BodyPINN(0, mesh);
         scratch = new float[nv];
     }
 
@@ -129,8 +133,10 @@ final class Reconstruction {
                     op.apply(perUnit, s.electricGain);
                     s.electricConf = toFloat(op.confidence);
                 }
+                trainPinn(s, est, noise);
                 double peak = 0, ymax = 0;
                 for (float g : s.electricGain) peak = Math.max(peak, Math.abs(g));
+                if (s.fusedGain != null) for (float g : s.fusedGain) peak = Math.max(peak, Math.abs(g));
                 for (double v : s.ecgV) ymax = Math.max(ymax, Math.abs(v - mean));
                 s.electricPeak = Math.max(1e-12, peak * ymax);
                 // KCL check on the actual estimate at the newest sample
@@ -184,6 +190,43 @@ final class Reconstruction {
         }
         pose.update(s.wall);
         snapshot = s;
+    }
+
+    /**
+     * PINN step: fit u_θ to the KCL virtual sensors (weighted by posterior precision) under Laplace + insulated skin,
+     * then fuse with the Kirchhoff–Helmholtz field by precision weighting.
+     */
+    private void trainPinn(Snapshot s, KirchhoffNetwork.Estimate est, double[] noise) {
+        double scale = 1e-30;
+        for (int node : nodes) scale = Math.max(scale, Math.abs(est.gain[node]));
+        double[][] x = new double[nodes.length][]; double[] y = new double[nodes.length], w = new double[nodes.length];
+        for (int i = 0; i < nodes.length; i++) { x[i] = BodyModel.REST[nodes[i]]; y[i] = est.gain[nodes[i]] / scale; w[i] = 1 / Math.max(.02, noise[i]); }
+        synchronized (pinn) {
+            pinn.train(x, y, w, pinn.steps < 400 ? 5 * PINN_ITERATIONS : PINN_ITERATIONS, .3, .3);
+            s.pinnQuality = pinn.quality();
+            s.pinnElectric = new float[nv];
+            for (int v = 0; v < nv; v++) s.pinnElectric[v] = (float) (pinn.forward(mesh.vertex(v)) * scale);
+        }
+        s.pinnElectricConf = new float[nv]; s.fusedGain = new float[nv]; s.fusedConf = new float[nv];
+        for (int v = 0; v < nv; v++) {
+            double c = s.electricConf[v];
+            double sk = Math.max(.05, 1 - c), sp = Math.max(.05, 1 - s.pinnQuality * c);
+            double pk = 1 / (sk * sk), pp = Math.max(0, 1 / (sp * sp) - 1); // information form: an untrained PINN adds nothing
+            s.pinnElectricConf[v] = (float) (s.pinnQuality * c);
+            s.fusedGain[v] = (float) ((s.electricGain[v] * pk + s.pinnElectric[v] * pp) / (pk + pp));
+            s.fusedConf[v] = (float) Math.min(1, 1 - 1 / Math.sqrt(pk + pp));
+        }
+    }
+
+    JSONObject saveState() throws JSONException {
+        JSONObject o = new JSONObject().put("personal", personal.save());
+        synchronized (pinn) { o.put("pinn", pinn.save()); }
+        return o;
+    }
+
+    void loadState(JSONObject o) throws JSONException {
+        if (o.has("personal")) personal.load(o.getJSONObject("personal")); else personal.load(o);
+        if (o.has("pinn")) synchronized (pinn) { pinn.load(o.getJSONObject("pinn")); }
     }
 
     /** Detect new R-peaks, learn ECG noise/amplitude and pulse arrival times (R-peak -> PPG upstroke). */
@@ -284,11 +327,14 @@ final class Reconstruction {
         Snapshot s = snapshot;
         int data = resolve(layer, s);
         boolean confidenceView = layer == LAYER_CONFIDENCE;
-        if (data == LAYER_ELECTRIC && s.electricGain != null) {
+        boolean pinnElectric = data == LAYER_PINN && s.pinnElectric != null;
+        if ((data == LAYER_ELECTRIC && s.electricGain != null) || pinnElectric) {
             double t = s.ecgT[s.ecgT.length - 1] - 900 + Math.min(900, now - s.wall);
             float y = (float) ((sample(s.ecgT, s.ecgV, t) - s.ecgMean) / s.electricPeak);
-            for (int v = 0; v < nv; v++) field[v] = s.electricGain[v] * y;
-            System.arraycopy(s.electricConf, 0, conf, 0, nv);
+            boolean fused = layer != LAYER_ELECTRIC && !pinnElectric && s.fusedGain != null;
+            float[] g = pinnElectric ? s.pinnElectric : fused ? s.fusedGain : s.electricGain;
+            for (int v = 0; v < nv; v++) field[v] = g[v] * y;
+            System.arraycopy(pinnElectric ? s.pinnElectricConf : fused ? s.fusedConf : s.electricConf, 0, conf, 0, nv);
         } else if (data == LAYER_BLOOD && s.bloodConf != null) {
             long base = s.ppgTemplate ? now : (long) (s.ppgT[s.ppgT.length - 1] - 1200 + Math.min(900, now - s.wall));
             for (int i = 0; i < nodes.length; i++) {
@@ -314,6 +360,8 @@ final class Reconstruction {
 
     double meanConfidence(int layer) {
         Snapshot s = snapshot; int d = resolve(layer, s);
+        if (d == LAYER_PINN && s.pinnElectricConf != null) return meanExterior(s.pinnElectricConf);
+        if (d == LAYER_ELECTRIC && layer != LAYER_ELECTRIC && s.fusedConf != null) return meanExterior(s.fusedConf);
         return d == LAYER_ELECTRIC ? s.electricMeanConf : d == LAYER_BLOOD ? s.bloodMeanConf : d == LAYER_PINN ? s.pinnMeanConf : 0;
     }
 
@@ -340,6 +388,11 @@ final class Reconstruction {
         if (s.bloodConf != null) b.put("surfaceMeanConfidence", round(s.bloodMeanConf)).put("pulseWaveVelocity", round(s.pwv)).put("pwvLearnedSdRatio", round(personal.pwvSdRatio())).put("limits", "relative pulse amplitude/timing map, not absolute pressure or flow");
         o.put("circulation", b);
         o.put("personalLearning", personal.describe());
+        synchronized (pinn) {
+            o.put("pinn", new JSONObject().put("model", "MLP 3-24-24-1, loss = KCL virtual-sensor data + Laplace residual + insulated-skin Neumann residual, continual Adam")
+                    .put("steps", pinn.steps).put("dataRms", round(pinn.dataRms)).put("pdeRms", round(pinn.pdeRms)).put("neumannRms", round(pinn.bcRms)).put("quality", round(pinn.quality()))
+                    .put("fusedSurfaceConfidence", s.fusedConf == null ? JSONObject.NULL : round(meanExterior(s.fusedConf))));
+        }
         o.put("pose", new JSONObject().put("activity", pose.activity).put("cadenceStepsPerSecond", round(pose.cadence))
                 .put("leftForearmElevationDeg", Math.round(Math.toDegrees(pose.forearmElevation)))
                 .put("confidence", new JSONObject().put("leftArm", round(pose.confidence[0])).put("rightArm", round(pose.confidence[1])).put("legs", round(pose.confidence[2])).put("torso", round(pose.confidence[3])))
@@ -353,7 +406,7 @@ final class Reconstruction {
     String headline(int layer) {
         Snapshot s = snapshot;
         int d = resolve(layer, s);
-        String src = d == LAYER_ELECTRIC ? "ECG " + shortName(s.ecgSource) : d == LAYER_BLOOD ? (s.ppgTemplate ? "심박 템플릿" : "PPG " + shortName(s.ppgSource)) : d == LAYER_PINN ? "PINN" : "입력 없음";
+        String src = d == LAYER_ELECTRIC ? (layer == LAYER_ALL && s.fusedGain != null ? "KH+PINN 융합 · " : "") + "ECG " + shortName(s.ecgSource) : d == LAYER_BLOOD ? (s.ppgTemplate ? "심박 템플릿" : "PPG " + shortName(s.ppgSource)) : d == LAYER_PINN ? (s.pinnElectric != null ? "PINN 전위장" : "PINN") : "입력 없음";
         return (s.demo ? "합성 데모 · " : "") + src;
     }
 
