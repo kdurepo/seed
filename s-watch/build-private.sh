@@ -2,6 +2,10 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 SDK_ZIP="${1:-}"
+if [[ -x /usr/lib/jvm/java-17-openjdk-amd64/bin/java ]]; then
+  export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
+  export PATH="$JAVA_HOME/bin:$PATH"
+fi
 mkdir -p app/libs
 if [[ -n "$SDK_ZIP" ]]; then
   if [[ ! -f "$SDK_ZIP" ]]; then echo "SDK ZIP not found: $SDK_ZIP" >&2; exit 1; fi
@@ -43,5 +47,5 @@ for name,content in json.loads(pathlib.Path('assets.json').read_text()).items():
 PY
 "$GRADLE" --no-daemon assembleDebug
 mkdir -p private-output
-cp app/build/outputs/apk/debug/app-debug.apk private-output/S-v1.2-private.apk
-echo "APK: s-watch/private-output/S-v1.2-private.apk"
+cp app/build/outputs/apk/debug/app-debug.apk private-output/S-v1.3-private.apk
+echo "APK: s-watch/private-output/S-v1.3-private.apk"
