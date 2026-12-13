@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.swipeDown
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertNull
@@ -70,6 +71,7 @@ class MemoryPreviewTest {
 
         rule.activity.showSettings = true
         settle()
+        settle()
         shot("03-llm-settings")
         rule.activity.showSettings = false
         settle()
@@ -84,20 +86,22 @@ class MemoryPreviewTest {
         showOnScreen(JSONArray()
             .put(msg("createSurface", JSONObject().put("surfaceId", "main").put("catalogId", JarvisCatalog.ID)))
             .put(msg("updateComponents", JSONObject().put("surfaceId", "main").put("components", JSONArray()
-                .put(c("root", "Card", "child" to "col"))
-                .put(c("col", "Column", "children" to arr("title", "vals", "chart", "body", "again"), "align" to "center"))
+                .put(c("root", "Column", "children" to arr("body", "card"), "align" to "center"))
+                .put(c("body", "Body3D", "layer" to 1, "label" to "전기장 복원"))
+                .put(c("card", "Card", "child" to "col"))
+                .put(c("col", "Column", "children" to arr("title", "vals", "div", "chart", "again"), "align" to "center"))
                 .put(c("title", "Text", "text" to "전신 전기 신호", "variant" to "h5"))
                 .put(c("vals", "Row", "children" to arr("hrCol", "confCol"), "justify" to "spaceAround"))
                 .put(c("hrCol", "Column", "children" to arr("hr", "hrL"), "align" to "center"))
-                .put(c("hr", "Text", "text" to JSONObject().put("path", "/hr"), "variant" to "h4"))
+                .put(c("hr", "Text", "text" to JSONObject().put("path", "/hr"), "variant" to "h2"))
                 .put(c("hrL", "Text", "text" to "심박 bpm", "variant" to "caption"))
                 .put(c("confCol", "Column", "children" to arr("conf", "confL"), "align" to "center"))
-                .put(c("conf", "Text", "text" to JSONObject().put("path", "/conf"), "variant" to "h4"))
+                .put(c("conf", "Text", "text" to JSONObject().put("path", "/conf"), "variant" to "h2"))
                 .put(c("confL", "Text", "text" to "복원 신뢰도", "variant" to "caption"))
+                .put(c("div", "Divider"))
                 .put(c("chart", "Chart", "title" to "손목 ECG", "values" to JSONObject().put("path", "/ecg"), "unit" to "mV"))
-                .put(c("body", "Body3D", "layer" to 1, "label" to "전기장 3D"))
                 .put(c("againText", "Text", "text" to "다시 측정"))
-                .put(c("again", "Button", "child" to "againText", "action" to JSONObject().put("event", JSONObject().put("name", "remeasure"))))
+                .put(c("again", "Button", "child" to "againText", "variant" to "primary", "action" to JSONObject().put("event", JSONObject().put("name", "remeasure"))))
             )))
             .put(msg("updateDataModel", JSONObject().put("surfaceId", "main").put("value", JSONObject().put("hr", "72").put("conf", "64%").put("ecg", ecg)))))
         rule.activity.answer = "심박 72, 전신 전기장 복원 64%예요."
@@ -111,16 +115,20 @@ class MemoryPreviewTest {
         showOnScreen(JSONArray()
             .put(msg("updateComponents", JSONObject().put("surfaceId", "main").put("components", JSONArray()
                 .put(c("root", "Card", "child" to "col"))
-                .put(c("col", "Column", "children" to arr("head", "rain", "temps", "src"), "align" to "center"))
-                .put(c("head", "Row", "children" to arr("ic", "t"), "align" to "center"))
+                .put(c("col", "Column", "children" to arr("t", "rainRow", "div", "temps", "src"), "align" to "center"))
+                .put(c("t", "Text", "text" to "서울 · 오늘", "variant" to "h5"))
+                .put(c("rainRow", "Row", "children" to arr("ic", "rainCol"), "align" to "center"))
                 .put(c("ic", "Icon", "name" to "notifications"))
-                .put(c("t", "Text", "text" to "서울 오늘", "variant" to "h5"))
-                .put(c("rain", "Text", "text" to "오후 3시부터 비 70%", "variant" to "h4"))
+                .put(c("rainCol", "Column", "children" to arr("rain", "rainL")))
+                .put(c("rain", "Text", "text" to "70%", "variant" to "h1"))
+                .put(c("rainL", "Text", "text" to "오후 3시부터 비", "variant" to "caption"))
+                .put(c("div", "Divider"))
                 .put(c("temps", "Chart", "title" to "기온", "values" to JSONArray(listOf(3, 5, 7, 8, 7, 5, 4)), "unit" to "°C", "kind" to "bar"))
                 .put(c("src", "Text", "text" to "웹 검색 3곳 종합", "variant" to "caption"))
             ))))
         rule.activity.answer = "오후 3시부터 비가 와요. 우산 챙기세요."
         settle()
+        repeat(3) { rule.onRoot().performTouchInput { swipeDown(startY = top + 10f, endY = bottom * .9f, durationMillis = 200) }; settle(400) }
         shot("05-dynamic-web")
         rule.onRoot().performTouchInput { swipeUp(startY = bottom * .85f, endY = top + 10f, durationMillis = 300) }
         settle(800)

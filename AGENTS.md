@@ -186,6 +186,7 @@ done   # add .exe for windows
 | (seed) | seed_mcp ported to Java (hubcore/seed), watch-owned ledger, phone/PC call through the watch |
 | 2.7 | core sensors only + Kirchhoff/math channels (head potential/EEG, chest potential, MMG, HRV, SpO2), body tap, all strings in resources, no hedging labels, start notice |
 | 2.7.1 | MakeHuman CC0 display mesh with scan wireframe, 2-bone skinning |
+| 3.1-hud | sci-fi HUD look for the dynamic UI: Jarvis core rings, bezel gauge backdrop, holographic MakeHuman wireframe for Body3D, HUD Card/Button/Text/Divider/Row in the A2UI catalog |
 | 3.0-memory | launch screen is only Jarvis's light + AI settings; every screen generated at run time with A2UI; knowledge nodes as JSON; general tools (sensors, web, maths, memory, nodes, 3D body) |
 | 2.7.2 | reach synergies (whole body follows the wrist), world-frame arm compensation, ECG EMG/wander motion cues, reconstruction front, card swipe hints |
 

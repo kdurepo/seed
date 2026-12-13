@@ -18,6 +18,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -44,6 +45,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.a2ui.compose.runtime.A2uiComponentState
+import androidx.a2ui.compose.runtime.observeA2uiComponentState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
@@ -73,6 +79,11 @@ internal object JarvisCatalog {
             video = LinkMedia,
             audioPlayer = LinkAudio,
             functions = A2uiBasicCatalogV1.Functions(context),
+            text = HudText,
+            card = HudCard,
+            button = HudButton,
+            divider = HudDivider,
+            row = HudRow,
         )
         val jarvis = A2uiCatalog(
             catalogId = ID,
@@ -188,33 +199,35 @@ internal object ChartComponent : A2uiComponent {
 
 @Composable
 internal fun ChartView(values: List<Float>, title: String?, unit: String, bar: Boolean, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        if (!title.isNullOrBlank() || values.isNotEmpty()) {
-            val last = values.lastOrNull()
-            Text(
-                listOfNotNull(title, last?.let { (fmt(it) + " " + unit).trim() }).joinToString("  "),
-                color = Hud.Dim, fontSize = 12.sp,
-            )
+    Column(modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+            if (!title.isNullOrBlank()) Text(title.uppercase(), color = Hud.Cyan, fontSize = 10.sp, letterSpacing = 1.5.sp, modifier = Modifier.weight(1f))
+            values.lastOrNull()?.let { Text((fmt(it) + " " + unit).trim(), color = Hud.Text, fontSize = 12.sp) }
         }
-        Canvas(Modifier.fillMaxWidth().height(70.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(64.dp).padding(top = 4.dp)) {
+            val gx = size.width / 8
+            for (g in 0..8) drawLine(Hud.Cyan.copy(alpha = .07f), Offset(g * gx, 0f), Offset(g * gx, size.height))
+            for (g in 0..3) { val y = size.height * g / 3f; drawLine(Hud.Cyan.copy(alpha = if (g == 3) .35f else .08f), Offset(0f, y), Offset(size.width, y)) }
             if (values.isEmpty()) return@Canvas
             val lo = values.min(); val hi = values.max(); val span = if (hi - lo < 1e-9f) 1f else hi - lo
-            for (g in 0..2) { val y = size.height * g / 2f; drawLine(Hud.Cyan.copy(alpha = .12f), Offset(0f, y), Offset(size.width, y)) }
             if (bar) {
                 val w = size.width / values.size
+                val base = minOf(lo, 0f)
                 values.forEachIndexed { i, v ->
-                    val h = (v - minOf(lo, 0f)) / (hi - minOf(lo, 0f)).coerceAtLeast(1e-9f) * size.height
-                    drawRect(Brush.verticalGradient(listOf(Hud.Cyan, Hud.Magenta.copy(alpha = .5f))), Offset(i * w + w * .15f, size.height - h), androidx.compose.ui.geometry.Size(w * .7f, h))
+                    val h = (v - base) / (hi - base).coerceAtLeast(1e-9f) * size.height
+                    val l = i * w + w * .18f
+                    drawRect(Brush.verticalGradient(listOf(Hud.Cyan, Hud.Cyan.copy(alpha = .15f)), size.height - h, size.height), Offset(l, size.height - h), androidx.compose.ui.geometry.Size(w * .64f, h))
+                    drawLine(Color.White, Offset(l, size.height - h), Offset(l + w * .64f, size.height - h), 2f)
                 }
             } else {
-                val p = Path()
-                values.forEachIndexed { i, v ->
-                    val x = if (values.size == 1) size.width / 2 else size.width * i / (values.size - 1)
-                    val y = size.height - (v - lo) / span * size.height
-                    if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
-                }
-                drawPath(p, Hud.Cyan.copy(alpha = .25f), style = Stroke(width = 7f))
-                drawPath(p, Hud.Cyan, style = Stroke(width = 2.5f))
+                val pts = values.mapIndexed { i, v -> Offset(if (values.size == 1) size.width / 2 else size.width * i / (values.size - 1), size.height - (v - lo) / span * size.height * .9f - size.height * .05f) }
+                val line = Path().apply { pts.forEachIndexed { i, p -> if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) } }
+                val area = Path().apply { addPath(line); lineTo(pts.last().x, size.height); lineTo(pts.first().x, size.height); close() }
+                drawPath(area, Brush.verticalGradient(listOf(Hud.Cyan.copy(alpha = .28f), Color.Transparent)))
+                drawPath(line, Hud.Cyan.copy(alpha = .3f), style = Stroke(width = 8f))
+                drawPath(line, Hud.Cyan, style = Stroke(width = 2.5f))
+                drawCircle(Hud.Magenta.copy(alpha = .4f), 9f, pts.last())
+                drawCircle(Color.White, 4f, pts.last())
             }
         }
     }
@@ -240,31 +253,94 @@ internal object Body3DComponent : A2uiComponent {
         val ctx = LocalContext.current
         val layer = (properties[Layer] as? Number)?.toInt() ?: 0
         val label = properties[Label] ?: ctx.getString(R.string.memory_open_body)
-        Column(
-            modifier.fillMaxWidth().clickable { MemoryActivity.openBody(ctx, layer) }.padding(6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            BodyGlyph(layer, Modifier.size(84.dp))
-            Text(label, color = Hud.Cyan, fontSize = 13.sp)
+        Box(modifier.fillMaxWidth().height(170.dp).clickable { MemoryActivity.openBody(ctx, layer) }, contentAlignment = Alignment.BottomCenter) {
+            HoloBody(layer, Modifier.fillMaxWidth().height(170.dp))
+            Text(label.uppercase(), color = Hud.Cyan, fontSize = 10.sp, letterSpacing = 2.sp, modifier = Modifier.padding(bottom = 2.dp))
         }
     }
 }
 
-/** Simple holographic body outline used as the Body3D preview. */
-@Composable
-internal fun BodyGlyph(layer: Int, modifier: Modifier) {
-    val c = when (layer) { 1 -> Color(0xFFFF4D7A); 2 -> Color(0xFFD06BFF); 3 -> Color(0xFF5CF2C8); 4 -> Color(0xFFA98BFF); else -> Hud.Cyan }
-    Canvas(modifier) {
-        val w = size.width; val h = size.height; val s = Stroke(width = 2.5f)
-        drawCircle(c, radius = h * .08f, center = Offset(w / 2, h * .12f), style = s)
-        val p = Path().apply {
-            moveTo(w / 2, h * .2f); lineTo(w / 2, h * .58f)
-            moveTo(w * .3f, h * .45f); lineTo(w * .36f, h * .26f); lineTo(w * .64f, h * .26f); lineTo(w * .7f, h * .45f)
-            moveTo(w / 2, h * .58f); lineTo(w * .42f, h * .95f)
-            moveTo(w / 2, h * .58f); lineTo(w * .58f, h * .95f)
+// ---------- HUD-themed basic components ----------
+
+/** Card = HUD glass panel with bracket corners. */
+internal object HudCard : A2uiBasicCatalogV1.Card {
+    @Composable
+    override fun A2uiComponentScope.TypedContent(childId: String, accessibility: A2uiBasicCatalogV1.AccessibilityAttributes?, modifier: Modifier) {
+        val st = observeA2uiComponentState(childId)
+        Box(with(HudDraw) { modifier.fillMaxWidth().hudPanel() }.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            if (st is A2uiComponentState.Success) androidx.a2ui.compose.ui.A2uiComponent(component = st.component, modifier = Modifier.fillMaxWidth())
         }
-        drawPath(p, c.copy(alpha = .3f), style = Stroke(width = 8f))
-        drawPath(p, c, style = s)
-        drawCircle(Brush.radialGradient(listOf(c.copy(alpha = .8f), Color.Transparent), center = Offset(w / 2, h * .32f), radius = h * .12f), radius = h * .12f, center = Offset(w / 2, h * .32f))
+    }
+}
+
+/** Button = glowing HUD capsule. */
+internal object HudButton : A2uiBasicCatalogV1.Button {
+    @Composable
+    override fun A2uiComponentScope.TypedContent(
+        childId: String, variant: A2uiBasicCatalogV1.Button.Variant, action: Map<String, Any?>,
+        accessibility: A2uiBasicCatalogV1.AccessibilityAttributes?, checks: List<A2uiBasicCatalogV1.CheckRule>, modifier: Modifier,
+    ) {
+        val st = observeA2uiComponentState(childId)
+        val enabled = checks.none { !it.condition }
+        val primary = variant == A2uiBasicCatalogV1.Button.Variant.Primary
+        val shape = RoundedCornerShape(50)
+        Box(
+            modifier
+                .padding(vertical = 4.dp)
+                .drawBehind {
+                    val cr = androidx.compose.ui.geometry.CornerRadius(size.height / 2)
+                    if (variant != A2uiBasicCatalogV1.Button.Variant.Borderless) {
+                        drawRoundRect(Hud.Cyan.copy(alpha = if (primary) .30f else .08f), cornerRadius = cr)
+                        drawRoundRect(Hud.Cyan.copy(alpha = .25f), cornerRadius = cr, style = Stroke(6f))
+                        drawRoundRect(Hud.Cyan.copy(alpha = if (enabled) 1f else .35f), cornerRadius = cr, style = Stroke(2f))
+                    }
+                }
+                .clip(shape)
+                .clickable(enabled = enabled) { dispatchAction(action) }
+                .padding(horizontal = 18.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (st is A2uiComponentState.Success) androidx.a2ui.compose.ui.A2uiComponent(component = st.component)
+        }
+    }
+}
+
+/** Text: h5 is the cyan HUD label, h1-h4 are white readouts, caption is dim. */
+internal object HudText : A2uiBasicCatalogV1.Text {
+    @Composable
+    override fun A2uiComponentScope.TypedContent(text: String, variant: A2uiBasicCatalogV1.Text.Variant, accessibility: A2uiBasicCatalogV1.AccessibilityAttributes?, modifier: Modifier) {
+        when (variant) {
+            A2uiBasicCatalogV1.Text.Variant.H1 -> Text(text, modifier, color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Light, lineHeight = 38.sp)
+            A2uiBasicCatalogV1.Text.Variant.H2 -> Text(text, modifier, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Light, lineHeight = 32.sp)
+            A2uiBasicCatalogV1.Text.Variant.H3 -> Text(text, modifier, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Normal, lineHeight = 26.sp)
+            A2uiBasicCatalogV1.Text.Variant.H4 -> Text(text, modifier, color = Hud.Text, fontSize = 17.sp, lineHeight = 21.sp)
+            A2uiBasicCatalogV1.Text.Variant.H5 -> Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(6.dp).background(Hud.Cyan, androidx.compose.foundation.shape.CircleShape))
+                Text(text, color = Hud.Cyan, fontSize = 13.sp, letterSpacing = 1.5.sp, modifier = Modifier.padding(start = 6.dp))
+            }
+            A2uiBasicCatalogV1.Text.Variant.Caption -> Text(text, modifier, color = Hud.Dim, fontSize = 11.sp, letterSpacing = .5.sp, lineHeight = 14.sp)
+            else -> Text(text, modifier, color = Hud.Text, fontSize = 13.sp, lineHeight = 17.sp)
+        }
+    }
+}
+
+/** Divider = fading cyan hairline with a centre notch. */
+internal object HudDivider : A2uiBasicCatalogV1.Divider {
+    @Composable
+    override fun A2uiComponentScope.TypedContent(axis: A2uiBasicCatalogV1.Divider.Axis, accessibility: A2uiBasicCatalogV1.AccessibilityAttributes?, modifier: Modifier) {
+        Canvas(modifier.fillMaxWidth().height(9.dp)) {
+            val y = size.height / 2
+            drawLine(Brush.horizontalGradient(listOf(Color.Transparent, Hud.Cyan.copy(alpha = .6f), Color.Transparent)), Offset(0f, y), Offset(size.width, y), 1.5f)
+            drawRect(Hud.Cyan, Offset(size.width / 2 - 6f, y - 2f), androidx.compose.ui.geometry.Size(12f, 4f))
+        }
+    }
+}
+
+/** Row spans the panel width so justify (spaceAround, spaceBetween) has room on a small screen. */
+internal object HudRow : A2uiBasicCatalogV1.Row by androidx.compose.material3.a2ui.catalog.MaterialA2uiBasicCatalogV1Defaults.row {
+    private val base = androidx.compose.material3.a2ui.catalog.MaterialA2uiBasicCatalogV1Defaults.row
+    @Composable
+    override fun A2uiComponentScope.Content(properties: A2uiComponentProperties, modifier: Modifier) {
+        with(base) { Content(properties, modifier.fillMaxWidth()) }
     }
 }

@@ -62,6 +62,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -233,27 +234,47 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
             surface = Hud.Panel, onSurface = Hud.Text, surfaceVariant = Hud.Panel, onSurfaceVariant = Hud.Dim, surfaceContainer = Hud.Panel,
             surfaceContainerHigh = Hud.Panel, surfaceContainerHighest = Color(0xFF12284D), outline = Hud.Cyan.copy(alpha = .4f)), typography = watchType) {
             val surfaces by processor.activeSurfaces.collectAsState()
-            Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0xFF0B1F40), Hud.Navy, Color(0xFF02060F))))) {
+            Box(Modifier.fillMaxSize().background(Hud.Navy)) {
+                HudBackdrop(mood == Mood.Thinking || mood == Mood.Listening, Modifier.fillMaxSize())
                 if (surfaces.isEmpty()) {
-                    Light(mood, Modifier.align(Alignment.Center).size(150.dp))
-                    Status(Modifier.align(Alignment.BottomCenter).padding(bottom = 62.dp, start = 40.dp, end = 40.dp))
+                    Light(mood, Modifier.align(Alignment.Center).padding(bottom = 14.dp).size(150.dp))
+                    Status(Modifier.align(Alignment.TopCenter).padding(top = 40.dp, start = 44.dp, end = 44.dp))
+                    HudRoundButton(Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp)) { showSettings = true }
                 } else {
                     Column(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 34.dp, vertical = 22.dp),
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 30.dp, vertical = 16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Light(mood, Modifier.size(54.dp))
-                        if (step.isNotEmpty()) Text(step, color = Hud.Dim, fontSize = 11.sp, maxLines = 1)
-                        surfaces.forEach { s -> A2uiSurface(s, Modifier.fillMaxWidth().padding(vertical = 4.dp)) }
-                        if (answer.isNotEmpty()) Text(answer, color = Hud.Text, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
-                        Text("✕", color = Hud.Dim, fontSize = 16.sp, modifier = Modifier.padding(top = 8.dp).clip(CircleShape).clickable { clearScreens(surfaces) }.padding(10.dp))
-                        Spacer(Modifier.height(40.dp))
+                        Light(mood, Modifier.size(70.dp))
+                        if (step.isNotEmpty()) Text(step.replace('_', ' ').uppercase(), color = Hud.Magenta, fontSize = 9.sp, letterSpacing = 2.sp, maxLines = 1)
+                        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Hud.Cyan) {
+                            surfaces.forEach { s -> A2uiSurface(s, Modifier.fillMaxWidth().padding(vertical = 4.dp), transitionSpec = null) }
+                        }
+                        if (answer.isNotEmpty()) Bubble(answer, Modifier.padding(top = 8.dp))
+                        Text("✕", color = Hud.Cyan, fontSize = 14.sp, textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(top = 10.dp).size(34.dp).clip(CircleShape).border(1.dp, Hud.Cyan.copy(alpha = .6f), CircleShape).clickable { clearScreens(surfaces) }.padding(top = 7.dp))
+                        Spacer(Modifier.height(44.dp))
                     }
                 }
-                if (surfaces.isEmpty()) Gear(Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp).size(36.dp).clip(CircleShape).clickable { showSettings = true })
                 AnimatedVisibility(showSettings, enter = fadeIn(), exit = fadeOut()) { Settings { showSettings = false } }
                 AnimatedVisibility(showTyping, enter = fadeIn(), exit = fadeOut()) { Typing { showTyping = false } }
             }
+        }
+    }
+
+    /** Jarvis speech in a HUD pill, like the v2.7 body-scan bubble. */
+    @Composable
+    private fun Bubble(text: String, modifier: Modifier) {
+        Text(text, color = Hud.Text, fontSize = 13.sp, textAlign = TextAlign.Center, lineHeight = 17.sp,
+            modifier = modifier.clip(RoundedCornerShape(18.dp)).background(Hud.Navy.copy(alpha = .85f))
+                .border(1.5.dp, Hud.Cyan.copy(alpha = .8f), RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 8.dp))
+    }
+
+    /** Circular HUD button with a glowing ring, holding the settings gear. */
+    @Composable
+    private fun HudRoundButton(modifier: Modifier, onClick: () -> Unit) {
+        Box(modifier.size(46.dp).clip(CircleShape).background(Hud.Navy.copy(alpha = .9f)).border(1.5.dp, Hud.Cyan.copy(alpha = .75f), CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+            Gear(Modifier.size(24.dp))
         }
     }
 
@@ -264,7 +285,8 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
             answer.isNotEmpty() -> answer
             else -> ""
         }
-        if (t.isNotEmpty()) Text(t, color = if (step.isNotEmpty()) Hud.Dim else Hud.Text, fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 3, modifier = modifier)
+        if (step.isNotEmpty()) Text(t.replace('_', ' ').uppercase(), color = Hud.Magenta, fontSize = 10.sp, letterSpacing = 2.sp, textAlign = TextAlign.Center, maxLines = 1, modifier = modifier)
+        else if (t.isNotEmpty()) Bubble(t, modifier)
     }
 
     /** Jarvis: a breathing point of light. Faster and brighter while listening or thinking. */
@@ -273,20 +295,9 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
         val inf = rememberInfiniteTransition(label = "light")
         val period = when (mood) { Mood.Idle -> 3200; Mood.Listening -> 900; Mood.Thinking -> 1300; Mood.Speaking -> 700 }
         val pulse by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(period, easing = LinearEasing), RepeatMode.Reverse), label = "pulse")
-        val spin by inf.animateFloat(0f, 360f, infiniteRepeatable(tween(2400, easing = LinearEasing)), label = "spin")
-        val core = when (mood) { Mood.Listening -> Color(0xFFB8FFFF); Mood.Thinking -> Color(0xFFE0B8FF); else -> Color(0xFFE9FDFF) }
-        val halo = if (mood == Mood.Thinking) Hud.Magenta else Hud.Cyan
+        val spin by inf.animateFloat(0f, 360f, infiniteRepeatable(tween(if (mood == Mood.Idle) 14000 else 3000, easing = LinearEasing)), label = "spin")
         Canvas(modifier.combinedClickable(onClick = { listen() }, onLongClick = { if (jarvis.ready()) showTyping = true else showSettings = true })) {
-            val c = Offset(size.width / 2, size.height / 2)
-            val r = size.minDimension / 2
-            val k = .55f + .45f * pulse
-            drawCircle(Brush.radialGradient(listOf(halo.copy(alpha = .35f * k), Color.Transparent), c, r), r, c)
-            drawCircle(Brush.radialGradient(listOf(halo.copy(alpha = .8f), halo.copy(alpha = 0f)), c, r * (.28f + .08f * pulse)), r * (.28f + .08f * pulse), c)
-            drawCircle(Brush.radialGradient(listOf(Color.White, core, core.copy(alpha = 0f)), c, r * .14f), r * .14f, c)
-            if (mood == Mood.Thinking || mood == Mood.Listening) rotate(spin, c) {
-                drawArc(halo.copy(alpha = .8f), 0f, 70f, false, Offset(c.x - r * .62f, c.y - r * .62f), androidx.compose.ui.geometry.Size(r * 1.24f, r * 1.24f), style = Stroke(width = 3f))
-                drawArc(halo.copy(alpha = .4f), 180f, 40f, false, Offset(c.x - r * .62f, c.y - r * .62f), androidx.compose.ui.geometry.Size(r * 1.24f, r * 1.24f), style = Stroke(width = 2f))
-            }
+            with(HudDraw) { core(size.minDimension / 2, pulse, spin, mood) }
         }
     }
 
@@ -296,17 +307,18 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
         Canvas(modifier) {
             val c = Offset(size.width / 2, size.height / 2)
             val r = size.minDimension * .26f
-            for (i in 0 until 8) rotate(i * 45f, c) { drawLine(Hud.Dim, Offset(c.x, c.y - r * 1.05f), Offset(c.x, c.y - r * 1.45f), strokeWidth = r * .38f) }
-            drawCircle(Hud.Dim, r * 1.05f, c, style = Stroke(width = r * .34f))
-            drawCircle(Hud.Dim, r * .32f, c)
+            for (i in 0 until 8) rotate(i * 45f, c) { drawLine(Hud.Cyan, Offset(c.x, c.y - r * 1.05f), Offset(c.x, c.y - r * 1.45f), strokeWidth = r * .38f) }
+            drawCircle(Hud.Cyan, r * 1.05f, c, style = Stroke(width = r * .34f))
+            drawCircle(Hud.Cyan, r * .32f, c)
         }
     }
 
     @Composable
     private fun Panel(content: @Composable () -> Unit) {
         Box(Modifier.fillMaxSize().background(Hud.Navy).clickable(enabled = false) {}) {
+            HudBackdrop(false, Modifier.fillMaxSize())
             Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 34.dp, vertical = 30.dp),
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 40.dp, vertical = 30.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) { content(); Spacer(Modifier.height(30.dp)) }
@@ -323,17 +335,25 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
     }
 
     @Composable
+    private fun hudField() = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = Hud.Cyan, unfocusedBorderColor = Hud.Cyan.copy(alpha = .45f), focusedLabelColor = Hud.Cyan, unfocusedLabelColor = Hud.Dim,
+        focusedContainerColor = Color(0xFF0B2246).copy(alpha = .8f), unfocusedContainerColor = Color(0xFF0B2246).copy(alpha = .6f),
+        cursorColor = Hud.Magenta, focusedTextColor = Color.White, unfocusedTextColor = Hud.Text,
+    )
+
+    @Composable
     private fun Settings(close: () -> Unit) {
         var base by remember { mutableStateOf(jarvis.base()) }
         var model by remember { mutableStateOf(jarvis.model()) }
         var key by remember { mutableStateOf("") }
         var msg by remember { mutableStateOf("") }
         Panel {
-            Text(stringResource(R.string.memory_settings), color = Hud.Cyan, fontSize = 16.sp)
-            OutlinedTextField(base, { base = it }, label = { Text(stringResource(R.string.memory_endpoint), fontSize = 11.sp) }, singleLine = true,
+            Text(stringResource(R.string.memory_settings), color = Hud.Cyan, fontSize = 15.sp, letterSpacing = 2.sp,
+                modifier = Modifier.drawBehind { with(HudDraw) { brackets(Hud.Cyan, len = 8.dp.toPx(), w = 1.5.dp.toPx()) } }.padding(horizontal = 14.dp, vertical = 6.dp))
+            OutlinedTextField(base, { base = it }, colors = hudField(), shape = RoundedCornerShape(10.dp), label = { Text(stringResource(R.string.memory_endpoint), fontSize = 11.sp) }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(model, { model = it }, label = { Text(stringResource(R.string.memory_model), fontSize = 11.sp) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(key, { key = it }, label = { Text(stringResource(if (jarvis.hasKey()) R.string.memory_key_saved else R.string.memory_key), fontSize = 11.sp) },
+            OutlinedTextField(model, { model = it }, colors = hudField(), shape = RoundedCornerShape(10.dp), label = { Text(stringResource(R.string.memory_model), fontSize = 11.sp) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(key, { key = it }, colors = hudField(), shape = RoundedCornerShape(10.dp), label = { Text(stringResource(if (jarvis.hasKey()) R.string.memory_key_saved else R.string.memory_key), fontSize = 11.sp) },
                 singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
             if (msg.isNotEmpty()) Text(msg, color = Hud.Dim, fontSize = 12.sp, textAlign = TextAlign.Center)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -350,8 +370,9 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
     private fun Typing(close: () -> Unit) {
         var text by remember { mutableStateOf("") }
         Panel {
-            Text(stringResource(R.string.memory_type), color = Hud.Cyan, fontSize = 15.sp)
-            OutlinedTextField(text, { text = it }, modifier = Modifier.fillMaxWidth(), maxLines = 4)
+            Text(stringResource(R.string.memory_type), color = Hud.Cyan, fontSize = 15.sp, letterSpacing = 2.sp,
+                modifier = Modifier.drawBehind { with(HudDraw) { brackets(Hud.Cyan, len = 8.dp.toPx(), w = 1.5.dp.toPx()) } }.padding(horizontal = 14.dp, vertical = 6.dp))
+            OutlinedTextField(text, { text = it }, colors = hudField(), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth(), maxLines = 4)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 HudButton(stringResource(R.string.memory_cancel), false, close)
                 HudButton(stringResource(R.string.memory_send), true) { if (text.isNotBlank()) { close(); ask(text.trim()) } }
