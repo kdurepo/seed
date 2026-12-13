@@ -1,0 +1,30 @@
+package app.s.wear;
+import java.util.*;
+import org.json.*;
+
+final class PhysicsCore {
+ static final int[][] EDGES={{0,1},{1,2},{2,3},{3,4},{3,5},{5,6},{6,7},{6,8},{3,9},{4,9},{7,8},{9,6}};
+ static final class Sample {
+  final double value; final long time; Sample(double x,long t){value=x;time=t;}
+ }
+ private final Map<String,ArrayDeque<Sample>> signals=new TreeMap<>();
+ synchronized void add(String channel,double value,long time){if(!Double.isFinite(value))return;ArrayDeque<Sample> q=signals.computeIfAbsent(channel,k->new ArrayDeque<>());q.addLast(new Sample(value,time));while(q.size()>1024)q.removeFirst();}
+ synchronized JSONObject summary() throws JSONException {JSONObject out=new JSONObject();for(Map.Entry<String,ArrayDeque<Sample>> e:signals.entrySet()){ArrayDeque<Sample> q=e.getValue();if(q.isEmpty())continue;double min=Double.POSITIVE_INFINITY,max=Double.NEGATIVE_INFINITY,sum=0;for(Sample s:q){min=Math.min(min,s.value);max=Math.max(max,s.value);sum+=s.value;}out.put(e.getKey(),new JSONObject().put("count",q.size()).put("min",min).put("max",max).put("mean",sum/q.size()).put("last",q.getLast().value).put("lastTimestamp",q.getLast().time));}return out;}
+ synchronized String[] channels(){return signals.entrySet().stream().filter(e->e.getValue().size()>=24).map(Map.Entry::getKey).toArray(String[]::new);}
+ synchronized double[] recent(String k,int limit){ArrayDeque<Sample> q=signals.get(k);if(q==null)return new double[0];return q.stream().skip(Math.max(0,q.size()-limit)).mapToDouble(x->x.value).toArray();}
+ static final class Result {final double[] nodes;final JSONObject metrics;Result(double[] n,JSONObject m){nodes=n;metrics=m;}}
+ Result learn(String channel) throws JSONException {
+ double[] raw=recent(channel,384);if(raw.length<24)throw new IllegalArgumentException("측정 표본 부족");
+ int cut=raw.length*3/4;double mean=0,ss=0;for(int i=0;i<cut;i++)mean+=raw[i];mean/=cut;for(int i=0;i<cut;i++)ss+=(raw[i]-mean)*(raw[i]-mean);double sd=Math.sqrt(ss/cut);if(sd<1e-9)throw new IllegalArgumentException("신호 변화 부족");
+ double[] x=new double[raw.length];for(int i=0;i<x.length;i++)x[i]=Math.max(-4,Math.min(4,(raw[i]-mean)/sd))/4;
+ int n=10,h=8;double[][] w=new double[n][h];double[] bias=new double[n],a=new double[h],b=new double[h],y=new double[n],z=new double[h],d=new double[n],dz=new double[h];int[] deg=new int[n];for(int[] e:EDGES){deg[e[0]]++;deg[e[1]]++;}for(int j=0;j<h;j++){a[j]=Math.sin(j+1)*.5;b[j]=Math.cos(j+1)*.3;}
+ for(int epoch=0;epoch<180;epoch++)for(int k=0;k<cut;k++){forward(x[k],a,b,w,bias,z,y);Arrays.fill(d,0);d[0]=2*(y[0]-x[k]);d[9]=2*y[9];for(int i=1;i<9;i++){double r=0;for(int[] e:EDGES){if(e[0]==i)r+=y[i]-y[e[1]];if(e[1]==i)r+=y[i]-y[e[0]];}double v=2*r/(deg[i]*deg[i]*8.0);d[i]+=v*deg[i];for(int[] e:EDGES){if(e[0]==i)d[e[1]]-=v;if(e[1]==i)d[e[0]]-=v;}}
+ Arrays.fill(dz,0);for(int i=0;i<n;i++)for(int j=0;j<h;j++)dz[j]+=d[i]*w[i][j];for(int i=0;i<n;i++){bias[i]-=.018*d[i];for(int j=0;j<h;j++)w[i][j]-=.018*d[i]*z[j];}for(int j=0;j<h;j++){double q=.018*dz[j]*(1-z[j]*z[j]);a[j]-=q*x[k];b[j]-=q;}}
+ double loss=0;for(int k=cut;k<x.length;k++){forward(x[k],a,b,w,bias,z,y);loss+=(y[0]-x[k])*(y[0]-x[k])+y[9]*y[9];for(int i=1;i<9;i++){double r=0;for(int[] e:EDGES){if(e[0]==i)r+=y[i]-y[e[1]];if(e[1]==i)r+=y[i]-y[e[0]];}loss+=r*r/(deg[i]*deg[i]*8.0);}}loss/=x.length-cut;
+ forward(x[x.length-1],a,b,w,bias,z,y);double[] ref=graph(x[x.length-1]);double error=0;for(int i=0;i<n;i++)error+=(ref[i]-y[i])*(ref[i]-y[i]);JSONObject m=new JSONObject().put("channel",channel).put("trainCount",cut).put("testCount",x.length-cut).put("heldOutPhysicsLoss",loss).put("graphReferenceRMSE",Math.sqrt(error/n)).put("nodes",new JSONArray(y)).put("source","normalized observed boundary proxy; assumed unit-conductance graph; not measured whole-body current, blood flow or EMG");return new Result(y.clone(),m);
+ }
+ private static void forward(double x,double[] a,double[] b,double[][] w,double[] bias,double[] z,double[] y){for(int j=0;j<z.length;j++)z[j]=Math.tanh(a[j]*x+b[j]);for(int i=0;i<y.length;i++){y[i]=bias[i];for(int j=0;j<z.length;j++)y[i]+=w[i][j]*z[j];}}
+ static double[] graph(double x){double[] y=new double[10];y[0]=x;for(int k=0;k<250;k++)for(int i=1;i<9;i++){double s=0;int n=0;for(int[] e:EDGES){if(e[0]==i){s+=y[e[1]];n++;}if(e[1]==i){s+=y[e[0]];n++;}}y[i]=s/n;}return y;}
+ static JSONObject solve(JSONObject input)throws JSONException{int n=input.getInt("n");JSONArray a=input.getJSONArray("clauses");if(n<0||n>48||a.length()>256)throw new IllegalArgumentException("constraint limit");List<int[]> clauses=new ArrayList<>();Set<String> seen=new HashSet<>();for(int i=0;i<a.length();i++){JSONArray row=a.getJSONArray(i);if(row.length()>64)throw new IllegalArgumentException("clause limit");TreeSet<Integer> set=new TreeSet<>();boolean taut=false;for(int j=0;j<row.length();j++){int v=row.getInt(j);if(v==0||v>n||v< -n)throw new IllegalArgumentException("literal");if(set.contains(-v))taut=true;set.add(v);}if(!taut&&seen.add(set.toString()))clauses.add(set.stream().mapToInt(Integer::intValue).toArray());}int[] steps={0};int[] answer=new int[n+1];int state=search(clauses,answer,steps);JSONObject r=new JSONObject().put("status",state==1?"sat":state==0?"unsat":"unknown").put("steps",steps[0]).put("reducedClauses",clauses.size());if(state==1){JSONArray values=new JSONArray();for(int i=1;i<=n;i++)values.put(answer[i]>0);r.put("assignment",values);}return r;}
+ private static int search(List<int[]> cs,int[] x,int[] steps){while(true){boolean change=false;int choice=0;for(int[] c:cs){if(++steps[0]>50000)return -1;boolean ok=false;int free=0,last=0;for(int v:c){int z=x[Math.abs(v)];if(z==Integer.signum(v)){ok=true;break;}if(z==0){free++;last=v;}}if(ok)continue;if(free==0)return 0;if(free==1){x[Math.abs(last)]=Integer.signum(last);change=true;}else if(choice==0)choice=Math.abs(last);}if(change)continue;if(choice==0)return 1;for(int sign:new int[]{1,-1}){int[] y=x.clone();y[choice]=sign;int res=search(cs,y,steps);if(res==1){System.arraycopy(y,0,x,0,x.length);return 1;}if(res<0)return res;}return 0;}}
+}
