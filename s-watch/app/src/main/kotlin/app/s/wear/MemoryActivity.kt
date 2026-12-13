@@ -85,6 +85,9 @@ import java.util.concurrent.Executors
 
 enum class Mood { Idle, Listening, Thinking, Speaking }
 
+/** A2UI protocol version spoken with the renderer. */
+const val A2UI_VERSION = "v0.9"
+
 /** Material type scale shrunk for a 1.3-inch round screen. */
 private val watchType = androidx.compose.material3.Typography().let { t ->
     fun androidx.compose.ui.text.TextStyle.s(size: Int) = copy(fontSize = size.sp, lineHeight = (size * 1.25f).sp)
@@ -120,30 +123,33 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
     internal var answer by mutableStateOf("")
     internal var showSettings by mutableStateOf(false)
     internal var showTyping by mutableStateOf(false)
+    internal var showMenu by mutableStateOf(false)
+    internal var showSessions by mutableStateOf(false)
 
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val crash = SApp.lastCrash(this)
         if (crash != null) { safeScreen(crash); return }
-        try { start() } catch (e: Throwable) { SApp.record(this, "start", e); safeScreen(SApp.lastCrash(this) ?: e.toString()) }
+        try { start(savedInstanceState) } catch (e: Throwable) { SApp.record(this, "start", e); safeScreen(SApp.lastCrash(this) ?: e.toString()) }
     }
 
     /** Plain-View screen with no Compose, A2UI or GL: always opens, shows the last error, and offers a retry. */
     private fun safeScreen(crash: String) {
         val pad = (resources.displayMetrics.density * 28).toInt()
-        val col = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.VERTICAL; setPadding(pad, pad, pad, pad * 2); setBackgroundColor(0xFF061226.toInt()) }
+        val col = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.VERTICAL; setPadding(pad, pad, pad, pad * 2); setBackgroundColor(getColor(R.color.hud_navy)) }
         fun tv(t: String, size: Float, color: Int) = android.widget.TextView(this).apply { text = t; textSize = size; setTextColor(color); gravity = android.view.Gravity.CENTER_HORIZONTAL }
-        fun btn(t: String, go: () -> Unit) = android.widget.Button(this).apply { text = t; setTextColor(0xFF061226.toInt()); setBackgroundColor(0xFF4FE3FF.toInt()); setOnClickListener { go() } }
-        col.addView(tv(getString(R.string.safe_title), 15f, 0xFF4FE3FF.toInt()))
+        fun btn(t: String, go: () -> Unit) = android.widget.Button(this).apply { text = t; setTextColor(getColor(R.color.hud_navy)); setBackgroundColor(getColor(R.color.hud_cyan)); setOnClickListener { go() } }
+        col.addView(tv(getString(R.string.safe_title), 15f, getColor(R.color.hud_cyan)))
         col.addView(btn(getString(R.string.safe_retry)) { SApp.clearCrash(this); recreate() })
         col.addView(btn(getString(R.string.safe_body)) { openBody(this, 0) })
-        col.addView(tv(getString(R.string.safe_copy), 11f, 0xFF7FA6C0.toInt()))
-        col.addView(tv(crash.take(2500), 9f, 0xFFDDF6FF.toInt()).apply { gravity = android.view.Gravity.START })
-        setContentView(android.widget.ScrollView(this).apply { setBackgroundColor(0xFF061226.toInt()); addView(col) })
+        col.addView(tv(getString(R.string.safe_copy), 11f, getColor(R.color.hud_dim)))
+        col.addView(tv(crash.take(2500), 9f, getColor(R.color.hud_text)).apply { gravity = android.view.Gravity.START })
+        setContentView(android.widget.ScrollView(this).apply { setBackgroundColor(getColor(R.color.hud_navy)); addView(col) })
     }
 
-    private fun start() {
+    private fun start(savedInstanceState: Bundle? = null) {
+        Hud.init(this)
         jarvis = Jarvis.get(this)
         jarvis.screen = this
         val catalogs = JarvisCatalog.create(this)
@@ -158,13 +164,23 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
                         val o = JSONObject().put("event", e.type).put("surfaceId", e.surfaceId).put("componentId", e.componentId)
                             .put("context", JSONObject(e.context.mapValues { it.value?.toString() }))
                         e.clientDataModel?.let { o.put("dataModel", it.toString()) }
-                        runOnUiThread { ask("[ui] $o") }
+                        runOnUiThread { ask(getString(R.string.memory_ui_event, o.toString())) }
                     }
                     else -> {}
                 }
             }
         }
-        tts = TextToSpeech(this) { st -> if (st == TextToSpeech.SUCCESS) tts?.language = Locale.KOREAN }
+        tts = TextToSpeech(this) { st ->
+            if (st == TextToSpeech.SUCCESS) {
+                tts?.language = Locale.forLanguageTag(getString(R.string.speech_locale))
+                tts?.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+                    override fun onStart(id: String?) {}
+                    override fun onDone(id: String?) { runOnUiThread { if (mood == Mood.Speaking) mood = Mood.Idle } }
+                    @Deprecated("") override fun onError(id: String?) { runOnUiThread { if (mood == Mood.Speaking) mood = Mood.Idle } }
+                })
+            }
+        }
+        if (savedInstanceState == null) restoreSession()
         if (checkSelfPermission(Manifest.permission.BODY_SENSORS) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(arrayOf(Manifest.permission.BODY_SENSORS, Manifest.permission.ACTIVITY_RECOGNITION, Manifest.permission.RECORD_AUDIO), 7)
         val prefs = getSharedPreferences("memory", 0)
@@ -191,7 +207,7 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
             val raw = a2uiMessages.opt(i)
             val m = (raw as? JSONObject) ?: runCatching { JSONObject(raw.toString()) }.getOrNull()
             if (m == null) { errors.add("message $i is not an object"); continue }
-            if (!m.has("version")) m.put("version", "v0.9")
+            if (!m.has("version")) m.put("version", A2UI_VERSION)
             m.optJSONObject("createSurface")?.let { if (!it.has("catalogId")) it.put("catalogId", JarvisCatalog.ID) }
             try { processor.processMessage(parser.parse(m.toString())) }
             catch (e: A2uiException) { errors.add("message $i: ${e.message} at ${e.context}") }
@@ -235,7 +251,7 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
         })
         val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ko-KR")
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, getString(R.string.speech_language))
             .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
         mood = Mood.Listening
@@ -243,28 +259,68 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
         try { r.startListening(i) } catch (e: Exception) { mood = Mood.Idle; step = ""; showTyping = true }
     }
 
+    @Volatile private var askThread: Thread? = null
+
+    private fun toolLabel(name: String): String {
+        val key = if (name.startsWith("seed_")) "tool_seed" else "tool_$name"
+        val id = resources.getIdentifier(key, "string", packageName)
+        return if (id != 0) getString(id) else getString(R.string.memory_tool_busy)
+    }
+
     private fun ask(text: String) {
         if (!jarvis.ready()) { showSettings = true; return }
+        stopAll(quiet = true)
         mood = Mood.Thinking
         step = getString(R.string.memory_thinking)
-        tts?.stop()
-        worker.execute {
+        val t = Thread {
             val reply = try {
-                jarvis.ask(text) { kind, t -> runOnUiThread { step = if (kind == "tool") t.substringBefore(' ') else t.take(80) } }
-            } catch (e: Exception) { getString(R.string.memory_error, e.message ?: e.toString()) }
+                jarvis.ask(text) { kind, t -> runOnUiThread { step = if (kind == "tool") toolLabel(t.substringBefore(' ')) else t.take(80) } }
+            } catch (e: InterruptedException) { null }
+            catch (e: Exception) { if (Thread.currentThread().isInterrupted) null else getString(R.string.memory_error, e.message ?: e.toString()) }
             runOnUiThread {
-                answer = reply
+                if (askThread !== Thread.currentThread()) return@runOnUiThread
+                askThread = null
                 step = ""
+                if (reply == null) { mood = Mood.Idle; return@runOnUiThread }
+                answer = reply
                 mood = Mood.Speaking
                 tts?.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "jarvis")
-                window.decorView.postDelayed({ if (mood == Mood.Speaking) mood = Mood.Idle }, 2500L + reply.length * 60L)
             }
         }
+        askThread = t
+        t.start()
+    }
+
+    /** One stop for everything: listening, the running request and speech. */
+    internal fun stopAll(quiet: Boolean = false) {
+        recognizer?.cancel()
+        askThread?.let { app.s.hub.Llm.cancel(it) }
+        askThread = null
+        tts?.stop()
+        if (!quiet && mood != Mood.Idle) step = ""
+        mood = Mood.Idle
+    }
+
+    private fun restoreSession() {
+        val screens = jarvis.screens()
+        answer = jarvis.lastAnswer()
+        if (screens.length() > 0) worker.execute { show(screens) }
+    }
+
+    private fun openSession(id: String?) {
+        stopAll(quiet = true)
+        val old = processor.activeSurfaces.value
+        val a = JSONArray()
+        old.forEach { a.put(JSONObject().put("version", A2UI_VERSION).put("deleteSurface", JSONObject().put("surfaceId", it.id))) }
+        if (id == null) jarvis.newSession() else jarvis.open(id)
+        answer = jarvis.lastAnswer()
+        val screens = jarvis.screens()
+        worker.execute { show(a); if (screens.length() > 0) show(screens) }
     }
 
     private fun clearScreens(surfaces: List<A2uiSurfaceModel>) {
         val a = JSONArray()
-        surfaces.forEach { a.put(JSONObject().put("version", "v0.9").put("deleteSurface", JSONObject().put("surfaceId", it.id))) }
+        surfaces.forEach { a.put(JSONObject().put("version", A2UI_VERSION).put("deleteSurface", JSONObject().put("surfaceId", it.id))) }
         worker.execute { show(a) }
         answer = ""
     }
@@ -275,30 +331,36 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
     private fun Root() {
         MaterialTheme(colorScheme = darkColorScheme(primary = Hud.Cyan, onPrimary = Hud.Navy, secondary = Hud.Magenta, background = Hud.Navy,
             surface = Hud.Panel, onSurface = Hud.Text, surfaceVariant = Hud.Panel, onSurfaceVariant = Hud.Dim, surfaceContainer = Hud.Panel,
-            surfaceContainerHigh = Hud.Panel, surfaceContainerHighest = Color(0xFF12284D), outline = Hud.Cyan.copy(alpha = .4f)), typography = watchType) {
+            surfaceContainerHigh = Hud.Panel, surfaceContainerHighest = Hud.PanelHi, outline = Hud.Cyan.copy(alpha = .4f)), typography = watchType) {
             val surfaces by processor.activeSurfaces.collectAsState()
             Box(Modifier.fillMaxSize().background(Hud.Navy)) {
                 HudBackdrop(mood == Mood.Thinking || mood == Mood.Listening, Modifier.fillMaxSize())
                 if (surfaces.isEmpty()) {
                     Light(mood, Modifier.align(Alignment.Center).padding(bottom = 14.dp).size(150.dp))
                     Status(Modifier.align(Alignment.TopCenter).padding(top = 40.dp, start = 44.dp, end = 44.dp))
-                    HudRoundButton(Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp)) { showSettings = true }
+                    if (mood == Mood.Idle) HudRoundButton(Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp), Glyph.Gear) { showMenu = true }
+                    else HudRoundButton(Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp), Glyph.Stop, Hud.Magenta) { stopAll() }
                 } else {
                     Column(
                         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 30.dp, vertical = 16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Light(mood, Modifier.size(70.dp))
-                        if (step.isNotEmpty()) Text(step.replace('_', ' ').uppercase(), color = Hud.Magenta, fontSize = 9.sp, letterSpacing = 2.sp, maxLines = 1)
+                        if (step.isNotEmpty()) Text(step, color = Hud.Magenta, fontSize = 9.sp, letterSpacing = 2.sp, maxLines = 1)
                         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Hud.Cyan) {
                             surfaces.forEach { s -> A2uiSurface(s, Modifier.fillMaxWidth().padding(vertical = 4.dp), transitionSpec = null) }
                         }
                         if (answer.isNotEmpty()) Bubble(answer, Modifier.padding(top = 8.dp))
-                        Text("✕", color = Hud.Cyan, fontSize = 14.sp, textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(top = 10.dp).size(34.dp).clip(CircleShape).border(1.dp, Hud.Cyan.copy(alpha = .6f), CircleShape).clickable { clearScreens(surfaces) }.padding(top = 7.dp))
+                        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            if (mood != Mood.Idle) HudRoundButton(Modifier, Glyph.Stop, Hud.Magenta, 38.dp) { stopAll() }
+                            HudRoundButton(Modifier, Glyph.Close, Hud.Cyan, 38.dp) { clearScreens(surfaces) }
+                            HudRoundButton(Modifier, Glyph.Gear, Hud.Cyan, 38.dp) { showMenu = true }
+                        }
                         Spacer(Modifier.height(44.dp))
                     }
                 }
+                AnimatedVisibility(showMenu, enter = fadeIn(), exit = fadeOut()) { Menu { showMenu = false } }
+                AnimatedVisibility(showSessions, enter = fadeIn(), exit = fadeOut()) { Sessions { showSessions = false } }
                 AnimatedVisibility(showSettings, enter = fadeIn(), exit = fadeOut()) { Settings { showSettings = false } }
                 AnimatedVisibility(showTyping, enter = fadeIn(), exit = fadeOut()) { Typing { showTyping = false } }
             }
@@ -313,11 +375,28 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
                 .border(1.5.dp, Hud.Cyan.copy(alpha = .8f), RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 8.dp))
     }
 
-    /** Circular HUD button with a glowing ring, holding the settings gear. */
+    enum class Glyph { Gear, Stop, Close, Plus, Trash }
+
+    /** Circular HUD button with a glowing ring and a drawn glyph (no text icons). */
     @Composable
-    private fun HudRoundButton(modifier: Modifier, onClick: () -> Unit) {
-        Box(modifier.size(46.dp).clip(CircleShape).background(Hud.Navy.copy(alpha = .9f)).border(1.5.dp, Hud.Cyan.copy(alpha = .75f), CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-            Gear(Modifier.size(24.dp))
+    private fun HudRoundButton(modifier: Modifier, glyph: Glyph, tint: Color = Hud.Cyan, size: androidx.compose.ui.unit.Dp = 46.dp, onClick: () -> Unit) {
+        Box(modifier.size(size).clip(CircleShape).background(Hud.Navy.copy(alpha = .9f)).border(1.5.dp, tint.copy(alpha = .75f), CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+            GlyphIcon(glyph, tint, Modifier.size(size * .5f))
+        }
+    }
+
+    @Composable
+    private fun GlyphIcon(glyph: Glyph, tint: Color, modifier: Modifier) {
+        if (glyph == Glyph.Gear) { Gear(modifier, tint); return }
+        Canvas(modifier) {
+            val w = size.width; val sw = w * .12f
+            when (glyph) {
+                Glyph.Stop -> drawRoundRect(tint, Offset(w * .18f, w * .18f), androidx.compose.ui.geometry.Size(w * .64f, w * .64f), androidx.compose.ui.geometry.CornerRadius(w * .1f))
+                Glyph.Close -> { drawLine(tint, Offset(w * .2f, w * .2f), Offset(w * .8f, w * .8f), sw); drawLine(tint, Offset(w * .8f, w * .2f), Offset(w * .2f, w * .8f), sw) }
+                Glyph.Plus -> { drawLine(tint, Offset(w * .5f, w * .15f), Offset(w * .5f, w * .85f), sw); drawLine(tint, Offset(w * .15f, w * .5f), Offset(w * .85f, w * .5f), sw) }
+                Glyph.Trash -> { drawLine(tint, Offset(w * .15f, w * .25f), Offset(w * .85f, w * .25f), sw); drawRect(tint, Offset(w * .25f, w * .3f), androidx.compose.ui.geometry.Size(w * .5f, w * .58f), style = Stroke(sw * .8f)); drawLine(tint, Offset(w * .4f, w * .12f), Offset(w * .6f, w * .12f), sw) }
+                else -> {}
+            }
         }
     }
 
@@ -328,7 +407,7 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
             answer.isNotEmpty() -> answer
             else -> ""
         }
-        if (step.isNotEmpty()) Text(t.replace('_', ' ').uppercase(), color = Hud.Magenta, fontSize = 10.sp, letterSpacing = 2.sp, textAlign = TextAlign.Center, maxLines = 1, modifier = modifier)
+        if (step.isNotEmpty()) Text(t, color = Hud.Magenta, fontSize = 10.sp, letterSpacing = 2.sp, textAlign = TextAlign.Center, maxLines = 1, modifier = modifier)
         else if (t.isNotEmpty()) Bubble(t, modifier)
     }
 
@@ -339,20 +418,20 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
         val period = when (mood) { Mood.Idle -> 3200; Mood.Listening -> 900; Mood.Thinking -> 1300; Mood.Speaking -> 700 }
         val pulse by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(period, easing = LinearEasing), RepeatMode.Reverse), label = "pulse")
         val spin by inf.animateFloat(0f, 360f, infiniteRepeatable(tween(if (mood == Mood.Idle) 14000 else 3000, easing = LinearEasing)), label = "spin")
-        Canvas(modifier.combinedClickable(onClick = { listen() }, onLongClick = { if (jarvis.ready()) showTyping = true else showSettings = true })) {
+        Canvas(modifier.combinedClickable(onClick = { if (mood == Mood.Thinking || mood == Mood.Speaking) stopAll() else listen() }, onLongClick = { if (jarvis.ready()) showTyping = true else showSettings = true })) {
             with(HudDraw) { core(size.minDimension / 2, pulse, spin, mood) }
         }
     }
 
     /** The only other control on the launch screen: AI connection settings. */
     @Composable
-    private fun Gear(modifier: Modifier) {
+    private fun Gear(modifier: Modifier, tint: Color = Hud.Cyan) {
         Canvas(modifier) {
             val c = Offset(size.width / 2, size.height / 2)
             val r = size.minDimension * .26f
-            for (i in 0 until 8) rotate(i * 45f, c) { drawLine(Hud.Cyan, Offset(c.x, c.y - r * 1.05f), Offset(c.x, c.y - r * 1.45f), strokeWidth = r * .38f) }
-            drawCircle(Hud.Cyan, r * 1.05f, c, style = Stroke(width = r * .34f))
-            drawCircle(Hud.Cyan, r * .32f, c)
+            for (i in 0 until 8) rotate(i * 45f, c) { drawLine(tint, Offset(c.x, c.y - r * 1.05f), Offset(c.x, c.y - r * 1.45f), strokeWidth = r * .38f) }
+            drawCircle(tint, r * 1.05f, c, style = Stroke(width = r * .34f))
+            drawCircle(tint, r * .32f, c)
         }
     }
 
@@ -380,9 +459,64 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
     @Composable
     private fun hudField() = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
         focusedBorderColor = Hud.Cyan, unfocusedBorderColor = Hud.Cyan.copy(alpha = .45f), focusedLabelColor = Hud.Cyan, unfocusedLabelColor = Hud.Dim,
-        focusedContainerColor = Color(0xFF0B2246).copy(alpha = .8f), unfocusedContainerColor = Color(0xFF0B2246).copy(alpha = .6f),
-        cursorColor = Hud.Magenta, focusedTextColor = Color.White, unfocusedTextColor = Hud.Text,
+        focusedContainerColor = Hud.Glass.copy(alpha = .8f), unfocusedContainerColor = Hud.Glass.copy(alpha = .6f),
+        cursorColor = Hud.Magenta, focusedTextColor = Hud.White, unfocusedTextColor = Hud.Text,
     )
+
+    @Composable
+    private fun PanelTitle(text: String) {
+        Text(text, color = Hud.Cyan, fontSize = 15.sp, letterSpacing = 2.sp,
+            modifier = Modifier.drawBehind { with(HudDraw) { brackets(Hud.Cyan, len = 8.dp.toPx(), w = 1.5.dp.toPx()) } }.padding(horizontal = 14.dp, vertical = 6.dp))
+    }
+
+    @Composable
+    private fun MenuRow(text: String, sub: String?, onClick: () -> Unit) {
+        Column(with(HudDraw) { Modifier.fillMaxWidth().hudPanel() }.clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Text(text, color = Hud.White, fontSize = 14.sp)
+            if (!sub.isNullOrEmpty()) Text(sub, color = Hud.Dim, fontSize = 10.sp, maxLines = 1)
+        }
+    }
+
+    @Composable
+    private fun Menu(close: () -> Unit) {
+        Panel {
+            PanelTitle(stringResource(R.string.memory_menu))
+            MenuRow(stringResource(R.string.memory_sessions), jarvis.sessionTitle.ifEmpty { stringResource(R.string.memory_session_untitled) }) { close(); showSessions = true }
+            MenuRow(stringResource(R.string.memory_settings), jarvis.model()) { close(); showSettings = true }
+            HudRoundButton(Modifier.padding(top = 6.dp), Glyph.Close, Hud.Cyan, 38.dp, close)
+        }
+    }
+
+    @Composable
+    private fun Sessions(close: () -> Unit) {
+        var list by remember { mutableStateOf(jarvis.sessions()) }
+        val fmt = remember { java.text.SimpleDateFormat(getString(R.string.memory_list_date), Locale.getDefault()) }
+        Panel {
+            PanelTitle(stringResource(R.string.memory_sessions))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HudRoundButton(Modifier, Glyph.Plus, Hud.Cyan, 38.dp) { openSession(null); close() }
+                Text(stringResource(R.string.memory_new_session), color = Hud.Cyan, fontSize = 13.sp)
+            }
+            if (list.length() == 0) Text(stringResource(R.string.memory_session_empty), color = Hud.Dim, fontSize = 12.sp)
+            for (i in 0 until list.length()) {
+                val o = list.getJSONObject(i)
+                val id = o.getString("id")
+                val current = o.optBoolean("current")
+                Row(with(HudDraw) { Modifier.fillMaxWidth().hudPanel(if (current) Hud.Magenta else Hud.Cyan) }.padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).clickable { openSession(id); close() }) {
+                        Text(o.optString("title").ifEmpty { stringResource(R.string.memory_session_untitled) }, color = Hud.White, fontSize = 13.sp, maxLines = 1)
+                        Text(fmt.format(java.util.Date(o.optLong("updated"))) + "  ·  " + stringResource(R.string.memory_session_count, o.optInt("turns")) + if (current) "  ·  " + stringResource(R.string.memory_session_current) else "",
+                            color = if (current) Hud.Magenta else Hud.Dim, fontSize = 9.sp, maxLines = 1)
+                    }
+                    HudRoundButton(Modifier, Glyph.Trash, Hud.Magenta, 30.dp) {
+                        if (current) openSession(null)
+                        jarvis.delete(id); list = jarvis.sessions()
+                    }
+                }
+            }
+            HudRoundButton(Modifier.padding(top = 6.dp), Glyph.Close, Hud.Cyan, 38.dp, close)
+        }
+    }
 
     @Composable
     private fun Settings(close: () -> Unit) {
@@ -391,8 +525,7 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
         var key by remember { mutableStateOf("") }
         var msg by remember { mutableStateOf("") }
         Panel {
-            Text(stringResource(R.string.memory_settings), color = Hud.Cyan, fontSize = 15.sp, letterSpacing = 2.sp,
-                modifier = Modifier.drawBehind { with(HudDraw) { brackets(Hud.Cyan, len = 8.dp.toPx(), w = 1.5.dp.toPx()) } }.padding(horizontal = 14.dp, vertical = 6.dp))
+            PanelTitle(stringResource(R.string.memory_settings))
             OutlinedTextField(base, { base = it }, colors = hudField(), shape = RoundedCornerShape(10.dp), label = { Text(stringResource(R.string.memory_endpoint), fontSize = 11.sp) }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth())
             OutlinedTextField(model, { model = it }, colors = hudField(), shape = RoundedCornerShape(10.dp), label = { Text(stringResource(R.string.memory_model), fontSize = 11.sp) }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -413,8 +546,7 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
     private fun Typing(close: () -> Unit) {
         var text by remember { mutableStateOf("") }
         Panel {
-            Text(stringResource(R.string.memory_type), color = Hud.Cyan, fontSize = 15.sp, letterSpacing = 2.sp,
-                modifier = Modifier.drawBehind { with(HudDraw) { brackets(Hud.Cyan, len = 8.dp.toPx(), w = 1.5.dp.toPx()) } }.padding(horizontal = 14.dp, vertical = 6.dp))
+            PanelTitle(stringResource(R.string.memory_type))
             OutlinedTextField(text, { text = it }, colors = hudField(), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth(), maxLines = 4)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 HudButton(stringResource(R.string.memory_cancel), false, close)

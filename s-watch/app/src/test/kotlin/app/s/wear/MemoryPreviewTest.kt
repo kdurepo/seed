@@ -64,9 +64,15 @@ class MemoryPreviewTest {
         shot("01-launch-light")
 
         rule.activity.mood = Mood.Thinking
-        rule.activity.step = "knowledge_search"
+        rule.activity.step = rule.activity.getString(R.string.tool_knowledge_search)
         settle(450)
         shot("02-thinking")
+        rule.activity.mood = Mood.Idle; rule.activity.step = ""
+
+        rule.activity.mood = Mood.Listening
+        rule.activity.step = "오늘 내 심박 어때?"
+        settle(450)
+        shot("02b-listening-stop")
         rule.activity.mood = Mood.Idle; rule.activity.step = ""
 
         rule.activity.showSettings = true
@@ -74,6 +80,21 @@ class MemoryPreviewTest {
         settle()
         shot("03-llm-settings")
         rule.activity.showSettings = false
+        settle()
+
+        // sessions: two saved conversations
+        val j = Jarvis.get(rule.activity)
+        j.sessionTitle = "내 몸 전기신호 분석"; j.history.put(JSONObject().put("role", "user").put("content", "a")).put(JSONObject().put("role", "assistant").put("content", "b")); j.saveSession()
+        Thread.sleep(5)
+        j.newSession(); j.sessionTitle = "오늘 서울 날씨"; j.history.put(JSONObject().put("role", "user").put("content", "a")).put(JSONObject().put("role", "assistant").put("content", "b")); j.saveSession()
+        rule.activity.showMenu = true
+        settle(); settle()
+        shot("03b-menu")
+        rule.activity.showMenu = false
+        rule.activity.showSessions = true
+        settle(); settle()
+        shot("03c-sessions")
+        rule.activity.showSessions = false
         settle()
 
         // A screen Jarvis composes for "내 몸 전기신호 보여 줘": KCL + volume conduction result, bound data, chart, live body, follow-up action.
@@ -91,19 +112,15 @@ class MemoryPreviewTest {
                 .put(c("card", "Card", "child" to "col"))
                 .put(c("col", "Column", "children" to arr("title", "vals", "div", "chart", "again"), "align" to "center"))
                 .put(c("title", "Text", "text" to "전신 전기 신호", "variant" to "h5"))
-                .put(c("vals", "Row", "children" to arr("hrCol", "confCol"), "justify" to "spaceAround"))
-                .put(c("hrCol", "Column", "children" to arr("hr", "hrL"), "align" to "center"))
-                .put(c("hr", "Text", "text" to JSONObject().put("path", "/hr"), "variant" to "h2"))
-                .put(c("hrL", "Text", "text" to "심박 bpm", "variant" to "caption"))
-                .put(c("confCol", "Column", "children" to arr("conf", "confL"), "align" to "center"))
-                .put(c("conf", "Text", "text" to JSONObject().put("path", "/conf"), "variant" to "h2"))
-                .put(c("confL", "Text", "text" to "복원 신뢰도", "variant" to "caption"))
+                .put(c("vals", "Row", "children" to arr("hr", "conf"), "justify" to "spaceAround", "align" to "center"))
+                .put(c("hr", "Stat", "value" to JSONObject().put("path", "/hr"), "unit" to "bpm", "label" to "심박", "trend" to "down"))
+                .put(c("conf", "Gauge", "value" to JSONObject().put("path", "/conf"), "unit" to "%", "label" to "복원", "tone" to "green"))
                 .put(c("div", "Divider"))
-                .put(c("chart", "Chart", "title" to "손목 ECG", "values" to JSONObject().put("path", "/ecg"), "unit" to "mV"))
+                .put(c("chart", "Chart", "title" to "손목 ECG", "values" to JSONObject().put("path", "/ecg"), "unit" to "mV", "xLabel" to "3 s"))
                 .put(c("againText", "Text", "text" to "다시 측정"))
                 .put(c("again", "Button", "child" to "againText", "variant" to "primary", "action" to JSONObject().put("event", JSONObject().put("name", "remeasure"))))
             )))
-            .put(msg("updateDataModel", JSONObject().put("surfaceId", "main").put("value", JSONObject().put("hr", "72").put("conf", "64%").put("ecg", ecg)))))
+            .put(msg("updateDataModel", JSONObject().put("surfaceId", "main").put("value", JSONObject().put("hr", "72").put("conf", 64).put("ecg", ecg)))))
         rule.activity.answer = "심박 72, 전신 전기장 복원 64%예요."
         settle()
         shot("04-dynamic-body-signal")
@@ -123,7 +140,7 @@ class MemoryPreviewTest {
                 .put(c("rain", "Text", "text" to "70%", "variant" to "h1"))
                 .put(c("rainL", "Text", "text" to "오후 3시부터 비", "variant" to "caption"))
                 .put(c("div", "Divider"))
-                .put(c("temps", "Chart", "title" to "기온", "values" to JSONArray(listOf(3, 5, 7, 8, 7, 5, 4)), "unit" to "°C", "kind" to "bar"))
+                .put(c("temps", "Chart", "title" to "기온", "values" to JSONArray(listOf(3, 5, 7, 8, 7, 5, 4)), "values2" to JSONArray(listOf(1, 2, 4, 6, 5, 3, 2)), "band" to JSONArray(listOf(4, 7)), "unit" to "°C", "xLabel" to "09–21시"))
                 .put(c("src", "Text", "text" to "웹 검색 3곳 종합", "variant" to "caption"))
             ))))
         rule.activity.answer = "오후 3시부터 비가 와요. 우산 챙기세요."

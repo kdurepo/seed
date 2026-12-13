@@ -62,7 +62,7 @@ public final class SensorHub {
         Intent b = ctx.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         JSONObject o = new JSONObject().put("sensors", a);
         if (b != null) o.put("battery_percent", Math.round(100f * b.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) / Math.max(1, b.getIntExtra(BatteryManager.EXTRA_SCALE, 100))));
-        o.put("note", "ECG, PPG (green/IR/red) and the whole-body reconstruction are available through open_body_hud and the Samsung Health Sensor SDK pipeline");
+        o.put("note", ctx.getString(app.s.wear.R.string.sensor_hub_note));
         return o;
     }
 

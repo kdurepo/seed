@@ -18,6 +18,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -56,14 +59,25 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
 
-/** HUD palette (AGENTS.md: navy, neon cyan, magenta accents). */
-internal object Hud {
-    val Navy = Color(0xFF061226)
-    val Panel = Color(0xFF0B1D3A)
-    val Cyan = Color(0xFF4FE3FF)
-    val Magenta = Color(0xFFFF4FD8)
-    val Text = Color(0xFFDDF6FF)
-    val Dim = Color(0xFF7FA6C0)
+/** HUD palette, read from res/values/colors.xml (call [init] before drawing). */
+object Hud {
+    var Navy = Color.Unspecified; var Panel = Color.Unspecified; var PanelHi = Color.Unspecified; var Glass = Color.Unspecified
+    var BgCenter = Color.Unspecified; var BgEdge = Color.Unspecified
+    var Cyan = Color.Unspecified; var Magenta = Color.Unspecified; var Green = Color.Unspecified; var Amber = Color.Unspecified
+    var Text = Color.Unspecified; var Dim = Color.Unspecified; var White = Color.Unspecified
+    var Layers: List<Color> = emptyList()
+
+    @JvmStatic fun init(ctx: Context) {
+        fun c(id: Int) = Color(ctx.getColor(id))
+        Navy = c(R.color.hud_navy); Panel = c(R.color.hud_panel); PanelHi = c(R.color.hud_panel_hi); Glass = c(R.color.hud_glass)
+        BgCenter = c(R.color.hud_bg_center); BgEdge = c(R.color.hud_bg_edge)
+        Cyan = c(R.color.hud_cyan); Magenta = c(R.color.hud_magenta); Green = c(R.color.hud_green); Amber = c(R.color.hud_amber)
+        Text = c(R.color.hud_text); Dim = c(R.color.hud_dim); White = c(R.color.hud_white)
+        Layers = listOf(c(R.color.layer_body), c(R.color.layer_electric), c(R.color.layer_pulse), c(R.color.layer_confidence), c(R.color.layer_pinn))
+    }
+
+    fun layer(i: Int): Color = Layers.getOrElse(i) { Cyan }
+    fun tone(name: String?): Color = when (name) { "magenta" -> Magenta; "green" -> Green; "amber" -> Amber; else -> Cyan }
 }
 
 /**
@@ -74,6 +88,7 @@ internal object JarvisCatalog {
     const val ID = "s://jarvis/catalog/v1"
 
     fun create(context: Context): List<A2uiCatalog> {
+        NetImage.userAgent = context.getString(R.string.web_user_agent)
         val basic = materialA2uiBasicCatalogV1(
             image = NetImage,
             video = LinkMedia,
@@ -87,11 +102,11 @@ internal object JarvisCatalog {
         )
         val jarvis = A2uiCatalog(
             catalogId = ID,
-            components = basic.components + listOf(ChartComponent, Body3DComponent),
+            components = basic.components + listOf(ChartComponent, GaugeComponent, StatComponent, Body3DComponent),
             functions = basic.functions.toList(),
             themeSchema = basic.themeSchema,
-            title = "Jarvis watch catalog",
-            description = "A2UI basic catalog plus Chart and Body3D for a round watch screen",
+            title = context.getString(R.string.catalog_title),
+            description = context.getString(R.string.catalog_description),
         )
         return listOf(jarvis, basic)
     }
@@ -99,6 +114,7 @@ internal object JarvisCatalog {
 
 /** https images (and data: URIs) decoded off the main thread. */
 internal object NetImage : A2uiBasicCatalogV1.Image {
+    @Volatile var userAgent = ""
     @Composable
     override fun A2uiComponentScope.TypedContent(
         url: String,
@@ -136,7 +152,7 @@ internal object NetImage : A2uiBasicCatalogV1.Image {
         } else if (url.startsWith("https://")) {
             val c = URL(url).openConnection() as HttpURLConnection
             c.connectTimeout = 8000; c.readTimeout = 12000
-            c.setRequestProperty("User-Agent", "S-Jarvis/3.0")
+            c.setRequestProperty("User-Agent", userAgent)
             try {
                 val bytes = c.inputStream.use { it.readBytes() }
                 val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -166,70 +182,167 @@ private fun LinkButton(label: String, url: String, modifier: Modifier) {
 internal object LinkMedia : A2uiBasicCatalogV1.Video {
     @Composable
     override fun A2uiComponentScope.TypedContent(url: String, accessibility: A2uiBasicCatalogV1.AccessibilityAttributes?, modifier: Modifier) =
-        LinkButton("▶", url, modifier)
+        LinkButton(LocalContext.current.getString(R.string.memory_play), url, modifier)
 }
 
 internal object LinkAudio : A2uiBasicCatalogV1.AudioPlayer {
     @Composable
     override fun A2uiComponentScope.TypedContent(url: String, description: String?, accessibility: A2uiBasicCatalogV1.AccessibilityAttributes?, modifier: Modifier) =
-        LinkButton("♪ " + (description ?: ""), url, modifier)
+        LinkButton(LocalContext.current.getString(R.string.memory_audio, description ?: ""), url, modifier)
 }
 
-/** Line or bar chart of a number list, literal or bound to the data model. */
+private fun numbers(raw: Any?): List<Float> = (raw as? List<*>)?.mapNotNull { (it as? Number)?.toFloat() ?: it?.toString()?.toFloatOrNull() } ?: emptyList()
+
+/** Line or bar chart with axis range, optional second series and a shaded normal band. */
 internal object ChartComponent : A2uiComponent {
     val Values = A2uiProperty.dynamicAny(key = "values", required = true, description = "Numbers to plot, a literal array or a data binding {\"path\":\"/series\"}.")
+    val Values2 = A2uiProperty.dynamicAny(key = "values2", description = "Optional second series drawn in magenta.")
     val Title = A2uiProperty.dynamicString(key = "title", description = "Chart title.")
-    val Unit = A2uiProperty.string(key = "unit", description = "Unit shown after the last value.")
+    val Unit = A2uiProperty.string(key = "unit", description = "Unit of the values.")
     val Kind = A2uiProperty.string(key = "kind", description = "line (default) or bar.")
+    val Min = A2uiProperty.dynamicNumber(key = "min", description = "Fixed axis minimum.")
+    val Max = A2uiProperty.dynamicNumber(key = "max", description = "Fixed axis maximum.")
+    val Band = A2uiProperty.dynamicAny(key = "band", description = "[low, high] normal range shaded behind the data.")
+    val XLabel = A2uiProperty.dynamicString(key = "xLabel", description = "Caption under the x axis, e.g. time span.")
 
     override val name = "Chart"
-    override val description = "Line or bar chart of a numeric series, sized for a watch."
-    override val properties: List<A2uiProperty<*>> = listOf(Values, Title, Unit, Kind)
+    override val description = "Line or bar chart of a numeric series with axis range, optional second series and normal band, sized for a watch."
+    override val properties: List<A2uiProperty<*>> = listOf(Values, Values2, Title, Unit, Kind, Min, Max, Band, XLabel)
 
     @Composable
     override fun A2uiComponentScope.Content(properties: A2uiComponentProperties, modifier: Modifier) {
-        val raw = properties.bind(Values)
-        val values = (raw as? List<*>)?.mapNotNull { (it as? Number)?.toFloat() ?: it?.toString()?.toFloatOrNull() } ?: emptyList()
-        val title = properties.bind(Title)
-        val unit = properties[Unit] ?: ""
-        val bar = properties[Kind] == "bar"
-        ChartView(values, title, unit, bar, modifier)
+        ChartView(
+            numbers(properties.bind(Values)), numbers(properties.bind(Values2)), properties.bind(Title), properties[Unit] ?: "",
+            properties[Kind] == "bar", properties.bind(Min)?.toFloat(), properties.bind(Max)?.toFloat(),
+            numbers(properties.bind(Band)).takeIf { it.size == 2 }, properties.bind(XLabel), modifier,
+        )
     }
 }
 
 @Composable
-internal fun ChartView(values: List<Float>, title: String?, unit: String, bar: Boolean, modifier: Modifier = Modifier) {
+internal fun ChartView(
+    values: List<Float>, values2: List<Float>, title: String?, unit: String, bar: Boolean,
+    fixedMin: Float?, fixedMax: Float?, band: List<Float>?, xLabel: String?, modifier: Modifier = Modifier,
+) {
     Column(modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
             if (!title.isNullOrBlank()) Text(title.uppercase(), color = Hud.Cyan, fontSize = 10.sp, letterSpacing = 1.5.sp, modifier = Modifier.weight(1f))
-            values.lastOrNull()?.let { Text((fmt(it) + " " + unit).trim(), color = Hud.Text, fontSize = 12.sp) }
+            values.lastOrNull()?.let { Text((fmt(it) + " " + unit).trim(), color = Hud.White, fontSize = 13.sp) }
         }
-        Canvas(Modifier.fillMaxWidth().height(64.dp).padding(top = 4.dp)) {
-            val gx = size.width / 8
-            for (g in 0..8) drawLine(Hud.Cyan.copy(alpha = .07f), Offset(g * gx, 0f), Offset(g * gx, size.height))
-            for (g in 0..3) { val y = size.height * g / 3f; drawLine(Hud.Cyan.copy(alpha = if (g == 3) .35f else .08f), Offset(0f, y), Offset(size.width, y)) }
-            if (values.isEmpty()) return@Canvas
-            val lo = values.min(); val hi = values.max(); val span = if (hi - lo < 1e-9f) 1f else hi - lo
-            if (bar) {
-                val w = size.width / values.size
-                val base = minOf(lo, 0f)
-                values.forEachIndexed { i, v ->
-                    val h = (v - base) / (hi - base).coerceAtLeast(1e-9f) * size.height
-                    val l = i * w + w * .18f
-                    drawRect(Brush.verticalGradient(listOf(Hud.Cyan, Hud.Cyan.copy(alpha = .15f)), size.height - h, size.height), Offset(l, size.height - h), androidx.compose.ui.geometry.Size(w * .64f, h))
-                    drawLine(Color.White, Offset(l, size.height - h), Offset(l + w * .64f, size.height - h), 2f)
+        val all = values + values2 + (band ?: emptyList())
+        val lo = fixedMin ?: (all.minOrNull() ?: 0f).let { if (bar) minOf(it, 0f) else it }
+        val hi = fixedMax ?: (all.maxOrNull() ?: 1f)
+        val span = if (hi - lo < 1e-9f) 1f else hi - lo
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+            Column(Modifier.height(64.dp).padding(end = 4.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                Text(fmt(hi), color = Hud.Dim, fontSize = 8.sp)
+                Text(fmt(lo), color = Hud.Dim, fontSize = 8.sp)
+            }
+            Canvas(Modifier.weight(1f).height(64.dp)) {
+                fun yOf(v: Float) = size.height - (v - lo) / span * size.height
+                val gx = size.width / 8
+                for (g in 0..8) drawLine(Hud.Cyan.copy(alpha = .07f), Offset(g * gx, 0f), Offset(g * gx, size.height))
+                for (g in 0..3) { val y = size.height * g / 3f; drawLine(Hud.Cyan.copy(alpha = if (g == 3) .35f else .08f), Offset(0f, y), Offset(size.width, y)) }
+                band?.let { b -> val t = yOf(maxOf(b[0], b[1])); val btm = yOf(minOf(b[0], b[1])); drawRect(Hud.Green.copy(alpha = .10f), Offset(0f, t), androidx.compose.ui.geometry.Size(size.width, btm - t)); drawLine(Hud.Green.copy(alpha = .4f), Offset(0f, t), Offset(size.width, t)); drawLine(Hud.Green.copy(alpha = .4f), Offset(0f, btm), Offset(size.width, btm)) }
+                if (values.isEmpty()) return@Canvas
+                if (bar) {
+                    val w = size.width / values.size
+                    values.forEachIndexed { i, v ->
+                        val top = yOf(v); val base = yOf(maxOf(lo, 0f).coerceAtMost(hi))
+                        val l = i * w + w * .18f
+                        drawRect(Brush.verticalGradient(listOf(Hud.Cyan, Hud.Cyan.copy(alpha = .15f)), top, base), Offset(l, minOf(top, base)), androidx.compose.ui.geometry.Size(w * .64f, Math.abs(base - top)))
+                        drawLine(Hud.White, Offset(l, top), Offset(l + w * .64f, top), 2f)
+                    }
+                } else {
+                    fun series(vs: List<Float>, color: Color, fill: Boolean) {
+                        if (vs.isEmpty()) return
+                        val pts = vs.mapIndexed { i, v -> Offset(if (vs.size == 1) size.width / 2 else size.width * i / (vs.size - 1), yOf(v)) }
+                        val line = Path().apply { pts.forEachIndexed { i, p -> if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) } }
+                        if (fill) drawPath(Path().apply { addPath(line); lineTo(pts.last().x, size.height); lineTo(pts.first().x, size.height); close() }, Brush.verticalGradient(listOf(color.copy(alpha = .28f), Color.Transparent)))
+                        drawPath(line, color.copy(alpha = .3f), style = Stroke(width = 8f))
+                        drawPath(line, color, style = Stroke(width = 2.5f))
+                        drawCircle(color.copy(alpha = .4f), 9f, pts.last())
+                        drawCircle(Hud.White, 4f, pts.last())
+                    }
+                    series(values2, Hud.Magenta, false)
+                    series(values, Hud.Cyan, true)
                 }
-            } else {
-                val pts = values.mapIndexed { i, v -> Offset(if (values.size == 1) size.width / 2 else size.width * i / (values.size - 1), size.height - (v - lo) / span * size.height * .9f - size.height * .05f) }
-                val line = Path().apply { pts.forEachIndexed { i, p -> if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) } }
-                val area = Path().apply { addPath(line); lineTo(pts.last().x, size.height); lineTo(pts.first().x, size.height); close() }
-                drawPath(area, Brush.verticalGradient(listOf(Hud.Cyan.copy(alpha = .28f), Color.Transparent)))
-                drawPath(line, Hud.Cyan.copy(alpha = .3f), style = Stroke(width = 8f))
-                drawPath(line, Hud.Cyan, style = Stroke(width = 2.5f))
-                drawCircle(Hud.Magenta.copy(alpha = .4f), 9f, pts.last())
-                drawCircle(Color.White, 4f, pts.last())
             }
         }
+        if (!xLabel.isNullOrBlank()) Text(xLabel, color = Hud.Dim, fontSize = 9.sp, modifier = Modifier.align(Alignment.End))
+    }
+}
+
+/** Ring gauge for one value in a range. */
+internal object GaugeComponent : A2uiComponent {
+    val Label = A2uiProperty.dynamicString(key = "label", description = "What is measured.")
+    val Value = A2uiProperty.dynamicNumber(key = "value", required = true, description = "Current value.")
+    val Min = A2uiProperty.dynamicNumber(key = "min", description = "Range start (default 0).")
+    val Max = A2uiProperty.dynamicNumber(key = "max", description = "Range end (default 100).")
+    val Unit = A2uiProperty.string(key = "unit", description = "Unit.")
+    val Tone = A2uiProperty.string(key = "tone", description = "cyan, magenta, green or amber.")
+    override val name = "Gauge"
+    override val description = "Ring gauge for a single value within a range."
+    override val properties: List<A2uiProperty<*>> = listOf(Label, Value, Min, Max, Unit, Tone)
+
+    @Composable
+    override fun A2uiComponentScope.Content(properties: A2uiComponentProperties, modifier: Modifier) {
+        val v = properties.bind(Value)?.toFloat() ?: return
+        val lo = properties.bind(Min)?.toFloat() ?: 0f; val hi = properties.bind(Max)?.toFloat() ?: 100f
+        val frac = ((v - lo) / (hi - lo).let { if (it == 0f) 1f else it }).coerceIn(0f, 1f)
+        val color = Hud.tone(properties[Tone])
+        Box(modifier.size(84.dp), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.fillMaxSize()) {
+                val sw = 5.dp.toPx(); val r = size.minDimension / 2 - sw * 1.6f
+                val tl = Offset(center.x - r, center.y - r); val sz = androidx.compose.ui.geometry.Size(r * 2, r * 2)
+                for (t in 0..30) { val a = Math.toRadians(135.0 + t * 9.0); val r0 = r + sw * .9f; val r1 = r + sw * 1.4f
+                    drawLine(color.copy(alpha = if (t <= frac * 30) .8f else .2f), Offset(center.x + r0 * kotlin.math.cos(a).toFloat(), center.y + r0 * kotlin.math.sin(a).toFloat()), Offset(center.x + r1 * kotlin.math.cos(a).toFloat(), center.y + r1 * kotlin.math.sin(a).toFloat()), 1.5f) }
+                drawArc(color.copy(alpha = .15f), 135f, 270f, false, tl, sz, style = Stroke(sw, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                drawArc(color.copy(alpha = .3f), 135f, 270f * frac, false, tl, sz, style = Stroke(sw * 2f, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                drawArc(color, 135f, 270f * frac, false, tl, sz, style = Stroke(sw, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(fmt(v) + (properties[Unit] ?: ""), color = Hud.White, fontSize = 18.sp, fontWeight = FontWeight.Light)
+                properties.bind(Label)?.let { Text(it, color = Hud.Dim, fontSize = 9.sp, maxLines = 1) }
+            }
+        }
+    }
+}
+
+/** Big numeric readout with label, unit and trend arrow. */
+internal object StatComponent : A2uiComponent {
+    val Label = A2uiProperty.dynamicString(key = "label", description = "What is measured.")
+    val Value = A2uiProperty.dynamicString(key = "value", required = true, description = "Value text or binding.")
+    val Unit = A2uiProperty.string(key = "unit", description = "Unit.")
+    val Trend = A2uiProperty.string(key = "trend", description = "up, down or flat.")
+    val Tone = A2uiProperty.string(key = "tone", description = "cyan, magenta, green or amber.")
+    override val name = "Stat"
+    override val description = "Large numeric readout with label, unit and optional trend."
+    override val properties: List<A2uiProperty<*>> = listOf(Label, Value, Unit, Trend, Tone)
+
+    @Composable
+    override fun A2uiComponentScope.Content(properties: A2uiComponentProperties, modifier: Modifier) {
+        val v = properties.bind(Value) ?: return
+        val color = Hud.tone(properties[Tone])
+        Column(modifier.padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(v, color = Hud.White, fontSize = 28.sp, fontWeight = FontWeight.Light, lineHeight = 30.sp)
+                properties[Unit]?.let { Text(it, color = color, fontSize = 11.sp, modifier = Modifier.padding(start = 3.dp, bottom = 4.dp)) }
+                when (properties[Trend]) {
+                    "up" -> TrendArrow(true, color); "down" -> TrendArrow(false, color); else -> {}
+                }
+            }
+            Box(Modifier.width(36.dp).height(2.dp).background(Brush.horizontalGradient(listOf(Color.Transparent, color, Color.Transparent))))
+            properties.bind(Label)?.let { Text(it, color = Hud.Dim, fontSize = 10.sp, maxLines = 1, modifier = Modifier.padding(top = 2.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun TrendArrow(up: Boolean, color: Color) {
+    Canvas(Modifier.padding(start = 4.dp, bottom = 8.dp).size(9.dp)) {
+        val p = Path().apply { if (up) { moveTo(size.width / 2, 0f); lineTo(size.width, size.height); lineTo(0f, size.height) } else { moveTo(0f, 0f); lineTo(size.width, 0f); lineTo(size.width / 2, size.height) }; close() }
+        drawPath(p, color)
     }
 }
 

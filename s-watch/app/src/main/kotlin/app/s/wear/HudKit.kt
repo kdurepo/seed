@@ -37,8 +37,6 @@ import kotlin.math.sin
  * bezel gauge with ticks, glow arcs, grid, bracket panels, the Jarvis core and the holographic body.
  */
 internal object HudDraw {
-    val Grid = Color(0xFF4FE3FF).copy(alpha = .06f)
-    val Line = Color(0xFF4FE3FF).copy(alpha = .35f)
 
     /** Corner brackets like the v2.6 HUD cards. */
     fun DrawScope.brackets(color: Color, len: Float = 14.dp.toPx(), w: Float = 2.dp.toPx(), inset: Float = 0f) {
@@ -53,7 +51,7 @@ internal object HudDraw {
     /** Translucent HUD panel: dark glass, hairline frame, glowing corner brackets, scan lines. */
     fun Modifier.hudPanel(accent: Color = Hud.Cyan, fill: Float = .72f): Modifier = drawBehind {
         val cr = CornerRadius(6.dp.toPx())
-        drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF0B2246).copy(alpha = fill), Color(0xFF061226).copy(alpha = fill))), cornerRadius = cr)
+        drawRoundRect(Brush.verticalGradient(listOf(Hud.Glass.copy(alpha = fill), Hud.Navy.copy(alpha = fill))), cornerRadius = cr)
         var y = 0f
         while (y < size.height) { drawLine(accent.copy(alpha = .035f), Offset(0f, y), Offset(size.width, y), 1f); y += 3.dp.toPx() }
         drawRoundRect(accent.copy(alpha = .28f), cornerRadius = cr, style = Stroke(1.dp.toPx()))
@@ -64,12 +62,12 @@ internal object HudDraw {
     /** Full-screen HUD backdrop: deep navy, grid, range rings, bezel ticks and two glowing arcs. */
     fun DrawScope.backdrop(sweep: Float, busy: Boolean) {
         val c = center; val r = size.minDimension / 2
-        drawRect(Brush.radialGradient(listOf(Color(0xFF0C2450), Color(0xFF061226), Color(0xFF02050C)), c, r * 1.05f))
+        drawRect(Brush.radialGradient(listOf(Hud.BgCenter, Hud.Navy, Hud.BgEdge), c, r * 1.05f))
         val step = 18.dp.toPx()
         var x = c.x % step
-        while (x < size.width) { drawLine(HudDraw.Grid, Offset(x, 0f), Offset(x, size.height), 1f); x += step }
+        while (x < size.width) { drawLine(Hud.Cyan.copy(alpha = .06f), Offset(x, 0f), Offset(x, size.height), 1f); x += step }
         var y = c.y % step
-        while (y < size.height) { drawLine(HudDraw.Grid, Offset(0f, y), Offset(size.width, y), 1f); y += step }
+        while (y < size.height) { drawLine(Hud.Cyan.copy(alpha = .06f), Offset(0f, y), Offset(size.width, y), 1f); y += step }
         for (k in 1..3) drawCircle(Hud.Cyan.copy(alpha = .05f + .02f * k), r * (.28f + .2f * k), c, style = Stroke(1f))
         // bezel ticks
         for (i in 0 until 120) {
@@ -96,7 +94,7 @@ internal object HudDraw {
     /** The Jarvis core: a point of light inside rotating segmented rings. */
     fun DrawScope.core(r: Float, pulse: Float, spin: Float, mood: Mood) {
         val c = center
-        val halo = when (mood) { Mood.Thinking -> Hud.Magenta; Mood.Listening -> Color(0xFF7DFFB0); else -> Hud.Cyan }
+        val halo = when (mood) { Mood.Thinking -> Hud.Magenta; Mood.Listening -> Hud.Green; Mood.Speaking -> Hud.Cyan; else -> Hud.Cyan }
         val k = .6f + .4f * pulse
         drawCircle(Brush.radialGradient(listOf(halo.copy(alpha = .38f * k), halo.copy(alpha = .08f), Color.Transparent), c, r), r, c)
         // ring 1: tick ring
@@ -118,8 +116,8 @@ internal object HudDraw {
         drawCircle(halo.copy(alpha = .25f), r * .38f, c, style = Stroke(1f))
         // the light
         val lr = r * (.2f + .05f * pulse)
-        drawCircle(Brush.radialGradient(listOf(Color.White, halo.copy(alpha = .9f), halo.copy(alpha = 0f)), c, lr * 1.6f), lr * 1.6f, c, blendMode = BlendMode.Plus)
-        drawCircle(Brush.radialGradient(listOf(Color.White, Color.White.copy(alpha = .0f)), c, lr * .55f), lr * .55f, c)
+        drawCircle(Brush.radialGradient(listOf(Hud.White, halo.copy(alpha = .9f), halo.copy(alpha = 0f)), c, lr * 1.6f), lr * 1.6f, c, blendMode = BlendMode.Plus)
+        drawCircle(Brush.radialGradient(listOf(Hud.White, Hud.White.copy(alpha = .0f)), c, lr * .55f), lr * .55f, c)
         // crosshair notches
         for (q in 0 until 4) rotate(q * 90f, c) { drawLine(halo.copy(alpha = .7f), Offset(c.x, c.y - r * .95f), Offset(c.x, c.y - r * .88f), 2f) }
     }
@@ -136,14 +134,14 @@ internal fun HudBackdrop(busy: Boolean, modifier: Modifier) {
 /** Holographic MakeHuman body (CC0, assets/body_mh.bin) drawn as a glowing wireframe with a scan band. */
 internal object HoloMesh {
     @Volatile private var cached: RenderMesh? = null
-    fun get(ctx: Context): RenderMesh? = cached ?: runCatching { ctx.assets.open("body_mh.bin").use { RenderMesh(it) } }.getOrNull()?.also { cached = it }
+    fun get(ctx: Context): RenderMesh? = cached ?: runCatching { ctx.assets.open(ctx.getString(R.string.body_mesh_asset)).use { RenderMesh(it) } }.getOrNull()?.also { cached = it }
 }
 
 @Composable
 internal fun HoloBody(layer: Int, modifier: Modifier, turn: Float = 20f) {
     val ctx = LocalContext.current
     val mesh = remember { HoloMesh.get(ctx) }
-    val color = when (layer) { 1 -> Color(0xFFFF4D7A); 2 -> Color(0xFFD06BFF); 3 -> Color(0xFF5CF2C8); 4 -> Color(0xFFA98BFF); else -> Hud.Cyan }
+    val color = Hud.layer(layer)
     val inf = rememberInfiniteTransition(label = "holo")
     val scan by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Restart), label = "scan")
     val spin by inf.animateFloat(-25f, 25f, infiniteRepeatable(tween(9000), RepeatMode.Reverse), label = "spin")
@@ -180,12 +178,12 @@ internal fun HoloBody(layer: Int, modifier: Modifier, turn: Float = 20f) {
         drawPoints(back, PointMode.Lines, color.copy(alpha = .10f), 1f)
         drawPoints(front, PointMode.Lines, color.copy(alpha = .10f), 4f)
         drawPoints(front, PointMode.Lines, color.copy(alpha = .42f), .8f)
-        drawPoints(hot, PointMode.Lines, Color.White, 1.6f)
+        drawPoints(hot, PointMode.Lines, Hud.White, 1.6f)
         drawLine(Brush.horizontalGradient(listOf(Color.Transparent, color, Color.Transparent)), Offset(c.x - size.width * .32f, scanY), Offset(c.x + size.width * .32f, scanY), 1.5f)
         // vertex glints
         val glint = ArrayList<Offset>()
         for (i in 0 until m.vertices step 37) if (pz[i] > 0) glint.add(Offset(px[i], py[i]))
-        drawPoints(glint, PointMode.Points, Color.White.copy(alpha = .55f), 1.8f, cap = StrokeCap.Round)
+        drawPoints(glint, PointMode.Points, Hud.White.copy(alpha = .55f), 1.8f, cap = StrokeCap.Round)
     })
 }
 

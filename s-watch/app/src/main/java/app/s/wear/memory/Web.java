@@ -16,7 +16,8 @@ import java.util.regex.Pattern;
 /** Web search (DuckDuckGo HTML, Wikipedia fallback) and page reading. https only, no credentials. */
 public final class Web {
     private Web() {}
-    static final String UA = "Mozilla/5.0 (Linux; Android 14; Wear OS) S-Jarvis/3.0";
+    /** Set from strings.xml (web_user_agent). */
+    public static volatile String userAgent = "";
 
     static String get(String url, int max) throws Exception {
         URI u = new URI(url);
@@ -25,7 +26,7 @@ public final class Web {
         try {
             c.setConnectTimeout(10000);
             c.setReadTimeout(15000);
-            c.setRequestProperty("User-Agent", UA);
+            if (!userAgent.isEmpty()) c.setRequestProperty("User-Agent", userAgent);
             c.setRequestProperty("Accept-Language", "ko,en;q=0.8");
             int code = c.getResponseCode();
             if (code >= 300 && code < 400 && c.getHeaderField("Location") != null) return get(new URL(new URL(url), c.getHeaderField("Location")).toString(), max);

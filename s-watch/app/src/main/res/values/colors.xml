@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- HUD palette for the Memory / Jarvis screens (AGENTS.md: navy, neon cyan, magenta). -->
+<resources>
+    <color name="hud_navy">#FF061226</color>
+    <color name="hud_panel">#FF0B1D3A</color>
+    <color name="hud_panel_hi">#FF12284D</color>
+    <color name="hud_glass">#FF0B2246</color>
+    <color name="hud_bg_center">#FF0C2450</color>
+    <color name="hud_bg_edge">#FF02050C</color>
+    <color name="hud_cyan">#FF4FE3FF</color>
+    <color name="hud_magenta">#FFFF4FD8</color>
+    <color name="hud_green">#FF7DFFB0</color>
+    <color name="hud_amber">#FFFFC14F</color>
+    <color name="hud_text">#FFDDF6FF</color>
+    <color name="hud_dim">#FF7FA6C0</color>
+    <color name="hud_white">#FFFFFFFF</color>
+    <color name="layer_body">#FF4FE3FF</color>
+    <color name="layer_electric">#FFFF4D7A</color>
+    <color name="layer_pulse">#FFD06BFF</color>
+    <color name="layer_confidence">#FF5CF2C8</color>
+    <color name="layer_pinn">#FFA98BFF</color>
+</resources>

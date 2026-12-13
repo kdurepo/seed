@@ -38,13 +38,109 @@ public final class Jarvis {
     final Knowledge knowledge;
     final SensorHub sensors;
     final JSONArray history = new JSONArray();
+    /** A2UI messages drawn in this session, replayed when the session is resumed. */
+    final JSONArray screenLog = new JSONArray();
     volatile Screen screen;
+    final java.io.File sessionDir;
+    volatile String sessionId;
+    volatile String sessionTitle = "";
+    volatile long sessionCreated;
 
     private Jarvis(Context c) {
         ctx = c;
         hub = MasterHub.get(c);
         knowledge = new Knowledge(c);
         sensors = new SensorHub(c);
+        Web.userAgent = c.getString(R.string.web_user_agent);
+        sessionDir = new java.io.File(c.getFilesDir(), "sessions");
+        sessionDir.mkdirs();
+        String last = hub.prefs.getString("jarvisSession", "");
+        if (last.isEmpty() || !open(last)) newSession();
+    }
+
+    // ---------- sessions: each conversation keeps its history and its last screens ----------
+
+    static final java.util.regex.Pattern SAFE_ID = java.util.regex.Pattern.compile("^[a-z0-9-]{6,40}$");
+
+    java.io.File file(String id) { return new java.io.File(sessionDir, id + ".json"); }
+
+    /** Starts an empty session and makes it current. */
+    public synchronized String newSession() {
+        sessionId = Long.toString(System.currentTimeMillis(), 36) + "-" + Integer.toString((int) (Math.random() * 1e6), 36);
+        sessionTitle = "";
+        sessionCreated = System.currentTimeMillis();
+        synchronized (history) { while (history.length() > 0) history.remove(0); }
+        synchronized (screenLog) { while (screenLog.length() > 0) screenLog.remove(0); }
+        hub.prefs.edit().putString("jarvisSession", sessionId).apply();
+        return sessionId;
+    }
+
+    /** Loads a saved session as current. */
+    public synchronized boolean open(String id) {
+        if (id == null || !SAFE_ID.matcher(id).matches()) return false;
+        try {
+            JSONObject o = new JSONObject(new String(java.nio.file.Files.readAllBytes(file(id).toPath()), java.nio.charset.StandardCharsets.UTF_8));
+            sessionId = id;
+            sessionTitle = o.optString("title");
+            sessionCreated = o.optLong("created");
+            JSONArray h = o.optJSONArray("history"), sc = o.optJSONArray("screen");
+            synchronized (history) { while (history.length() > 0) history.remove(0); for (int i = 0; h != null && i < h.length(); i++) history.put(h.get(i)); }
+            synchronized (screenLog) { while (screenLog.length() > 0) screenLog.remove(0); for (int i = 0; sc != null && i < sc.length(); i++) screenLog.put(sc.get(i)); }
+            hub.prefs.edit().putString("jarvisSession", id).apply();
+            return true;
+        } catch (Exception e) { return false; }
+    }
+
+    public synchronized void delete(String id) {
+        if (id == null || !SAFE_ID.matcher(id).matches()) return;
+        file(id).delete();
+        if (id.equals(sessionId)) newSession();
+    }
+
+    synchronized void saveSession() {
+        if (sessionTitle.isEmpty() && history.length() == 0) return;
+        try {
+            JSONObject o = new JSONObject().put("id", sessionId).put("title", sessionTitle).put("created", sessionCreated).put("updated", System.currentTimeMillis());
+            synchronized (history) { o.put("history", new JSONArray(history.toString())); }
+            synchronized (screenLog) { o.put("screen", new JSONArray(screenLog.toString())); }
+            java.nio.file.Files.write(file(sessionId).toPath(), o.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (Exception ignored) {}
+    }
+
+    /** Newest first: id, title, updated, turns, current. */
+    public JSONArray sessions() {
+        java.util.List<JSONObject> out = new java.util.ArrayList<>();
+        java.io.File[] fs = sessionDir.listFiles((d, n) -> n.endsWith(".json"));
+        for (int i = 0; fs != null && i < fs.length; i++) {
+            try {
+                JSONObject o = new JSONObject(new String(java.nio.file.Files.readAllBytes(fs[i].toPath()), java.nio.charset.StandardCharsets.UTF_8));
+                JSONArray h = o.optJSONArray("history");
+                out.add(new JSONObject().put("id", o.optString("id")).put("title", o.optString("title")).put("updated", o.optLong("updated"))
+                        .put("turns", h == null ? 0 : h.length() / 2).put("current", o.optString("id").equals(sessionId)));
+            } catch (Exception ignored) {}
+        }
+        out.sort((a, b) -> Long.compare(b.optLong("updated"), a.optLong("updated")));
+        return new JSONArray(out);
+    }
+
+    /** Screens of the current session, to redraw on resume. */
+    public JSONArray screens() { synchronized (screenLog) { try { return new JSONArray(screenLog.toString()); } catch (Exception e) { return new JSONArray(); } } }
+
+    /** Last spoken answer of the current session. */
+    public String lastAnswer() {
+        synchronized (history) { for (int i = history.length() - 1; i >= 0; i--) { JSONObject m = history.optJSONObject(i); if (m != null && "assistant".equals(m.optString("role"))) return m.optString("content"); } }
+        return "";
+    }
+
+    void logScreen(JSONArray msgs) {
+        synchronized (screenLog) {
+            for (int i = 0; i < msgs.length(); i++) {
+                JSONObject m = msgs.optJSONObject(i);
+                if (m != null && m.has("deleteSurface")) { while (screenLog.length() > 0) screenLog.remove(0); continue; }
+                if (m != null) screenLog.put(m);
+            }
+            while (screenLog.length() > 24) screenLog.remove(0);
+        }
     }
 
     public boolean ready() { Llm l = hub.llm; return l != null && l.ready(); }
@@ -60,7 +156,6 @@ public final class Jarvis {
         hub.setLlm(b, model.trim(), k);
     }
 
-    public void forget() { synchronized (history) { while (history.length() > 0) history.remove(0); } }
 
     JSONArray tools() throws Exception {
         JSONArray a = new JSONArray();
@@ -92,7 +187,9 @@ public final class Jarvis {
         switch (name) {
             case "show_ui": {
                 if (s == null) return new JSONObject().put("error", "no screen");
-                String err = s.show(args.getJSONArray("messages"));
+                JSONArray msgs = args.getJSONArray("messages");
+                String err = s.show(msgs);
+                if (err == null) logScreen(msgs);
                 return err == null ? new JSONObject().put("ok", true) : new JSONObject().put("error", err);
             }
             case "ui_catalog": return new JSONObject().put("schema", s == null ? "" : s.catalogSchema());
@@ -111,8 +208,8 @@ public final class Jarvis {
     }
 
     String system() {
-        String now = new SimpleDateFormat("yyyy-MM-dd HH:mm EEE", Locale.KOREA).format(new Date());
-        return ctx.getString(R.string.memory_system) + "\nNow: " + now + ". Knowledge nodes stored: " + knowledge.size() + ".";
+        String now = new SimpleDateFormat(ctx.getString(R.string.memory_date_format), Locale.getDefault()).format(new Date());
+        return ctx.getString(R.string.memory_system) + "\n" + ctx.getString(R.string.memory_context, now, knowledge.size(), sessionTitle);
     }
 
     /** One user turn (speech, typing or a UI event). Blocking; call from a worker thread. */
@@ -127,8 +224,10 @@ public final class Jarvis {
         }, p, 12);
         synchronized (history) {
             history.put(new JSONObject().put("role", "user").put("content", text)).put(new JSONObject().put("role", "assistant").put("content", answer));
-            while (history.length() > 32) history.remove(0);
+            while (history.length() > 40) history.remove(0);
         }
+        if (sessionTitle.isEmpty() && !text.startsWith("[ui]")) sessionTitle = Hub.clip(text.trim(), 40);
+        saveSession();
         return answer;
     }
 }
