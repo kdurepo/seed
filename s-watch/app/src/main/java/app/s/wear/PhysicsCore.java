@@ -16,7 +16,7 @@ final class PhysicsCore {
  synchronized double[] recent(String k,int limit){ArrayDeque<Sample> q=signals.get(k);if(q==null)return new double[0];return q.stream().skip(Math.max(0,q.size()-limit)).mapToDouble(x->x.value).toArray();}
  static final class Result {final double[] nodes;final JSONObject metrics;Result(double[] n,JSONObject m){nodes=n;metrics=m;}}
  Result learn(String channel) throws JSONException {return learn(channel,null);}
- Result learn(String channel,JSONObject previous)throws JSONException{double[] raw;long seq;synchronized(this){raw=recent(channel,512);seq=sequences.getOrDefault(channel,0L);}return AdaptivePINN.fit(channel,raw,previous,session,seq);}
+ Result learn(String channel,JSONObject previous)throws JSONException{double[] raw;long seq;synchronized(this){raw=recent(channel,512);seq=sequences.getOrDefault(channel,0L);}if(previous!=null&&"adaptive-v2".equals(previous.optString("version"))&&channel.equals(previous.optString("channel"))&&session.equals(previous.optString("session"))&&previous.optLong("selectionEndSeq")>=seq-raw.length+raw.length*3/5+1)throw new IllegalArgumentException("새 검증 표본 수집 중");return AdaptivePINN.fit(channel,raw,previous,session,seq);}
  private Result learnLegacy(String channel) throws JSONException {
  double[] raw=recent(channel,384);if(raw.length<24)throw new IllegalArgumentException("측정 표본 부족");
  int cut=raw.length*3/4;double mean=0,ss=0;for(int i=0;i<cut;i++)mean+=raw[i];mean/=cut;for(int i=0;i<cut;i++)ss+=(raw[i]-mean)*(raw[i]-mean);double sd=Math.sqrt(ss/cut);if(sd<1e-9)throw new IllegalArgumentException("신호 변화 부족");
