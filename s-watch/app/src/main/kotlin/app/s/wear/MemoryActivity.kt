@@ -77,6 +77,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
+import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -127,6 +128,7 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
     internal var showTyping by mutableStateOf(false)
     internal var showMenu by mutableStateOf(false)
     internal var showSessions by mutableStateOf(false)
+    internal var showMcp by mutableStateOf(false)
     /** What the recognizer heard so far, shown big while listening. */
     internal var heard by mutableStateOf("")
     /** Microphone level 0..1 for the listening bars. */
@@ -280,6 +282,7 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
     @Volatile private var askThread: Thread? = null
 
     private fun toolLabel(name: String): String {
+        if (jarvis.mcp.owns(name)) return getString(R.string.tool_mcp, name.removePrefix("mcp_").substringAfter('_'))
         val key = if (name.startsWith("seed_")) "tool_seed" else "tool_$name"
         val id = resources.getIdentifier(key, "string", packageName)
         return if (id != 0) getString(id) else getString(R.string.memory_tool_busy)
@@ -441,6 +444,7 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
                 AnimatedVisibility(showMenu, enter = fadeIn(), exit = fadeOut()) { Menu { showMenu = false } }
                 AnimatedVisibility(showSessions, enter = fadeIn(), exit = fadeOut()) { Sessions { showSessions = false } }
                 AnimatedVisibility(showSettings, enter = fadeIn(), exit = fadeOut()) { Settings { showSettings = false } }
+                AnimatedVisibility(showMcp, enter = fadeIn(), exit = fadeOut()) { McpPanel { showMcp = false } }
                 AnimatedVisibility(showTyping, enter = fadeIn(), exit = fadeOut()) { Typing { showTyping = false } }
             }
         }
@@ -637,6 +641,10 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
             PanelTitle(stringResource(R.string.memory_menu))
             MenuRow(stringResource(R.string.memory_sessions), jarvis.sessionTitle.ifEmpty { stringResource(R.string.memory_session_untitled) }) { close(); showSessions = true }
             MenuRow(stringResource(R.string.memory_settings), jarvis.model()) { close(); showSettings = true }
+            val servers = remember { jarvis.mcp.list() }
+            var toolCount = 0
+            for (i in 0 until servers.length()) toolCount += maxOf(0, servers.getJSONObject(i).optInt("tools"))
+            MenuRow(stringResource(R.string.mcp_title), stringResource(R.string.mcp_menu_sub, servers.length(), toolCount)) { close(); showMcp = true }
             HudRoundButton(Modifier.padding(top = 6.dp), Glyph.Close, Hud.Cyan, 38.dp, close)
         }
     }
@@ -691,6 +699,59 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
                 HudButton(stringResource(R.string.memory_save), true) {
                     try { jarvis.configure(base, model, key); msg = getString(R.string.memory_saved); close() }
                     catch (e: Exception) { msg = e.message ?: e.toString() }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun McpPanel(close: () -> Unit) {
+        var list by remember { mutableStateOf(jarvis.mcp.list()) }
+        var name by remember { mutableStateOf("") }
+        var url by remember { mutableStateOf("") }
+        var token by remember { mutableStateOf("") }
+        var msg by remember { mutableStateOf("") }
+        var busy by remember { mutableStateOf(false) }
+        val scope = rememberCoroutineScope()
+        Panel {
+            PanelTitle(stringResource(R.string.mcp_title))
+            if (list.length() == 0) Text(stringResource(R.string.mcp_empty), color = Hud.Dim, fontSize = 12.sp)
+            for (i in 0 until list.length()) {
+                val o = list.getJSONObject(i)
+                val n = o.getString("name")
+                val err = o.optString("error")
+                Row(with(HudDraw) { Modifier.fillMaxWidth().hudPanel(if (err.isEmpty()) Hud.Cyan else Hud.Magenta) }.padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).clickable { name = n; url = o.optString("url"); token = "" }) {
+                        Text(n, color = Hud.White, fontSize = 13.sp, maxLines = 1)
+                        Text(if (err.isNotEmpty()) stringResource(R.string.mcp_failed, err) else if (o.optInt("tools", -1) >= 0) stringResource(R.string.mcp_tools, o.optInt("tools")) else stringResource(R.string.mcp_connecting),
+                            color = if (err.isEmpty()) Hud.Dim else Hud.Magenta, fontSize = 9.sp, maxLines = 2)
+                    }
+                    HudRoundButton(Modifier, Glyph.Trash, Hud.Magenta, 30.dp) { jarvis.mcp.remove(n); list = jarvis.mcp.list() }
+                }
+            }
+            val known = (0 until list.length()).any { list.getJSONObject(it).getString("name") == app.s.wear.memory.Mcp.slug(name) && list.getJSONObject(it).optBoolean("hasToken") }
+            OutlinedTextField(name, { name = it }, colors = hudField(), shape = RoundedCornerShape(10.dp), label = { Text(stringResource(R.string.mcp_name), fontSize = 11.sp) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(url, { url = it }, colors = hudField(), shape = RoundedCornerShape(10.dp), label = { Text(stringResource(R.string.mcp_url), fontSize = 11.sp) }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(token, { token = it }, colors = hudField(), shape = RoundedCornerShape(10.dp), label = { Text(stringResource(if (known) R.string.mcp_token_saved else R.string.mcp_token), fontSize = 11.sp) },
+                singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+            if (msg.isNotEmpty()) Text(msg, color = Hud.Dim, fontSize = 12.sp, textAlign = TextAlign.Center)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HudButton(stringResource(R.string.memory_cancel), false, close)
+                HudButton(stringResource(if (busy) R.string.mcp_connecting else R.string.mcp_add), true) {
+                    if (busy) return@HudButton
+                    if (app.s.wear.memory.Mcp.slug(name).isEmpty()) { msg = getString(R.string.mcp_bad_name); return@HudButton }
+                    if (!url.trim().startsWith("https://") && !url.trim().startsWith("http://")) { msg = getString(R.string.mcp_bad_url); return@HudButton }
+                    busy = true; msg = getString(R.string.mcp_connecting)
+                    val (n, u, t) = Triple(name, url, token)
+                    scope.launch {
+                        msg = try {
+                            val c = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { jarvis.mcp.add(n, u, t) }
+                            name = ""; url = ""; token = ""
+                            getString(R.string.mcp_tools, c)
+                        } catch (e: Exception) { getString(R.string.mcp_failed, e.message ?: e.toString()) }
+                        list = jarvis.mcp.list(); busy = false
+                    }
                 }
             }
         }

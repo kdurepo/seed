@@ -44,6 +44,8 @@ public final class Jarvis {
     final MasterHub hub;
     final Knowledge knowledge;
     final SensorHub sensors;
+    /** MCP servers the user added; their tools join the model's tool list. */
+    final app.s.wear.memory.Mcp mcp;
     final JSONArray history = new JSONArray();
     /** A2UI messages drawn in this session, replayed when the session is resumed. */
     final JSONArray screenLog = new JSONArray();
@@ -58,6 +60,10 @@ public final class Jarvis {
         hub = MasterHub.get(c);
         knowledge = new Knowledge(c);
         sensors = new SensorHub(c);
+        String ver = "";
+        try { ver = c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName; } catch (Exception ignored) {}
+        mcp = new app.s.wear.memory.Mcp(new java.io.File(c.getFilesDir(), "mcp_servers.json"), c.getString(R.string.mcp_client_name), ver == null ? "" : ver);
+        new Thread(mcp::refreshAll, "mcp-init").start();
         Web.userAgent = c.getString(R.string.web_user_agent);
         sessionDir = new java.io.File(c.getFilesDir(), "sessions");
         sessionDir.mkdirs();
@@ -168,6 +174,7 @@ public final class Jarvis {
     static final java.util.Set<String> NODE_TOOLS = new java.util.HashSet<>(java.util.Arrays.asList("list_nodes", "send_task", "node_tool", "task_status", "stop_task"));
     private volatile JSONArray toolCache;
     private volatile boolean toolCacheNodes;
+    private volatile int toolCacheMcp = -1;
 
     /** Compact tool list: the screen is part of the reply, so no show_ui round trip; node tools only when a node is approved. */
     /** Gets the picture (an https image, or a map view rendered from tiles the model found) and asks the same model about it. */
@@ -220,7 +227,7 @@ public final class Jarvis {
     /** Names of the tools offered to the model, plus the ones run() handles directly. */
     java.util.Set<String> toolNames() {
         java.util.Set<String> n = new java.util.HashSet<>(java.util.Arrays.asList("web_search", "web_fetch", "knowledge_search", "knowledge_add",
-                "knowledge_list", "sensors_list", "sensors_read", "math_eval", "series_analyze", "open_body_hud", "show_ui", "ui_catalog", "location_get", "image_analyze"));
+                "knowledge_list", "sensors_list", "sensors_read", "math_eval", "series_analyze", "open_body_hud", "show_ui", "ui_catalog", "location_get", "image_analyze", "knowledge_import"));
         try { JSONArray t = tools(); for (int i = 0; i < t.length(); i++) n.add(t.getJSONObject(i).getJSONObject("function").getString("name")); } catch (Exception ignored) {}
         return n;
     }
@@ -228,7 +235,8 @@ public final class Jarvis {
     JSONArray tools() throws Exception {
         boolean nodes = hub.hasNodes();
         JSONArray cached = toolCache;
-        if (cached != null && toolCacheNodes == nodes) return cached;
+        if (cached != null && toolCacheNodes == nodes && toolCacheMcp == mcp.getVersion()) return cached;
+        int mcpVersion = mcp.getVersion();
         JSONArray a = new JSONArray();
         JSONObject any = new JSONObject().put("type", "object");
         JSONObject strs = new JSONObject().put("type", "array").put("items", new JSONObject().put("type", "string"));
@@ -243,6 +251,7 @@ public final class Jarvis {
                 new JSONObject().put("question", Hub.str("what to look for")).put("url", Hub.str("https image URL"))
                         .put("tiles", Hub.str("https tile URL template")).put("lat", new JSONObject().put("type", "number")).put("lon", new JSONObject().put("type", "number"))
                         .put("zoom", new JSONObject().put("type", "number")).put("pitch", new JSONObject().put("type", "number")), "question"));
+        a.put(Hub.fn("knowledge_import", "Load a pack of knowledge nodes (a JSON array, or {nodes:[...]}) from an https URL and store them.", new JSONObject().put("url", Hub.str("https URL")), "url"));
         a.put(Hub.fn("web_search", "Search the web.", new JSONObject().put("query", Hub.str("search words")), "query"));
         a.put(Hub.fn("web_fetch", "Read a web page (https).", new JSONObject().put("url", Hub.str("https URL")), "url"));
         a.put(Hub.fn("math_eval", "Evaluate expressions in order; 'name = expr' assigns. sin cos tan asin acos atan exp ln log log10 sqrt abs pow hypot min max floor ceil round, pi e.",
@@ -254,7 +263,9 @@ public final class Jarvis {
             String n = t.getJSONObject("function").getString("name");
             if (SEED_FAST.contains(n) || (nodes && NODE_TOOLS.contains(n))) a.put(t);
         }
-        toolCache = a; toolCacheNodes = nodes;
+        JSONArray x = mcp.specs();
+        for (int i = 0; i < x.length(); i++) a.put(x.get(i));
+        toolCache = a; toolCacheNodes = nodes; toolCacheMcp = mcpVersion;
         return a;
     }
 
@@ -272,6 +283,7 @@ public final class Jarvis {
             case "knowledge_search": return new JSONObject().put("nodes", knowledge.search(args.getString("query"), 5));
             case "knowledge_list": return new JSONObject().put("nodes", knowledge.list());
             case "knowledge_add": return knowledge.add(args.getJSONObject("node"));
+            case "knowledge_import": return knowledgeImport(args.getString("url"));
             case "sensors_list": return sensors.list();
             case "sensors_read": return sensors.read(args.getJSONArray("sensors"), args.optDouble("seconds", 5));
             case "open_body_hud": if (s != null) s.openBody(args.optInt("layer", 0)); return new JSONObject().put("opened", true);
@@ -286,7 +298,37 @@ public final class Jarvis {
             case "math_eval": return MathTool.evalJson(args);
             case "series_analyze": return MathTool.series(args.getJSONArray("values"), args.optDouble("rate_hz", 0));
         }
+        if (mcp.owns(name)) return mcp.call(name, args);
         return hub.runTool(name, args, "Jarvis");
+    }
+
+    static final int PACK_MAX_BYTES = 1 << 20;
+
+    /** Downloads a knowledge pack and stores every node in it (same checks as knowledge_add). */
+    JSONObject knowledgeImport(String url) throws Exception {
+        if (!url.startsWith("https://")) return new JSONObject().put("error", "https only");
+        java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+        c.setConnectTimeout(10000); c.setReadTimeout(20000);
+        c.setRequestProperty("User-Agent", Web.userAgent);
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        try (java.io.InputStream in = c.getInputStream()) {
+            byte[] b = new byte[8192]; int n;
+            while ((n = in.read(b)) > 0) { out.write(b, 0, n); if (out.size() > PACK_MAX_BYTES) return new JSONObject().put("error", "too large"); }
+        } finally { c.disconnect(); }
+        return importNodes(new String(out.toByteArray(), java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    JSONObject importNodes(String body) throws Exception {
+        String t = body.trim();
+        JSONArray nodes = t.startsWith("[") ? new JSONArray(t) : new JSONObject(t).getJSONArray("nodes");
+        JSONArray added = new JSONArray(), failed = new JSONArray();
+        for (int i = 0; i < nodes.length(); i++) {
+            JSONObject n = nodes.optJSONObject(i);
+            if (n == null) continue;
+            try { knowledge.add(n); added.put(n.optString("name")); }
+            catch (Exception e) { failed.put(new JSONObject().put("name", n.optString("name")).put("error", String.valueOf(e.getMessage()))); }
+        }
+        return new JSONObject().put("added", added).put("failed", failed).put("total", knowledge.size());
     }
 
     String system() {

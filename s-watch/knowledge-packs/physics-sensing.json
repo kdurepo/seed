@@ -1,0 +1,318 @@
+{
+ "pack": "physics-sensing",
+ "version": 1,
+ "nodes": [
+  {
+   "name": "키르히호프 전류 법칙 (KCL)",
+   "category": "circuits",
+   "equation": "Σ_k I_k = 0 (한 마디로 들어오는 전류 합 = 0). 연속체: ∇·J = −∂ρ/∂t, 준정적이면 ∇·J = 0, J = σE = −σ∇φ → ∇·(σ∇φ) = −I_v (부피 전원)",
+   "compute": [
+    "G = 1/R1 + 1/R2",
+    "V = (V1/R1 + V2/R2 + I_inj)/G",
+    "I1 = (V1 - V)/R1",
+    "I2 = (V2 - V)/R2",
+    "I_virtual = -(I1 + I2)",
+    "residual = I1 + I2 + I_inj"
+   ],
+   "variables": {
+    "V1": "가지 1 전원 전압 [V]",
+    "R1": "가지 1 저항 [Ω]",
+    "V2": "가지 2 전원 전압 [V]",
+    "R2": "가지 2 저항 [Ω]",
+    "I_inj": "마디에 주입되는 전류 [A]"
+   },
+   "outputs": [
+    "V",
+    "I1",
+    "I2",
+    "I_virtual",
+    "residual"
+   ],
+   "assumptions": [
+    "집중 소자 회로 또는 준정적 연속체 (파장 ≫ 회로 크기)",
+    "마디에 전하가 쌓이지 않음",
+    "선형 저항"
+   ],
+   "valid": "집중 소자: 회로 크기가 파장보다 훨씬 작을 때. 생체 조직: 약 10 kHz 이하에서 준정적 근사 오차가 작음. 측정하지 않은 한 가지의 전류는 I_virtual = −(측정한 가지들의 합)으로 구하는 가상 센서가 됨 (residual이 0에서 벗어나면 측정 오차 또는 누설).",
+   "keywords": [
+    "키르히호프",
+    "전류",
+    "마디",
+    "회로",
+    "KCL",
+    "가상 센서",
+    "부피 전도"
+   ],
+   "source": "https://en.wikipedia.org/wiki/Kirchhoff%27s_circuit_laws",
+   "example": {
+    "variables": {
+     "V1": 5,
+     "R1": 1000,
+     "V2": 0,
+     "R2": 2000,
+     "I_inj": 0
+    },
+    "expect": {
+     "V": 3.3333,
+     "residual": 0
+    }
+   }
+  },
+  {
+   "name": "부피 전도체 쌍극자 전위 (연속체 KCL)",
+   "category": "bioelectric",
+   "equation": "무한 균질 매질에서 전류 쌍극자 p의 전위: φ(r) = p·cosθ / (4π σ r²)",
+   "compute": [
+    "phi = p*cos(theta)/(4*pi*sigma*r^2)",
+    "phi_uV = phi*1e6"
+   ],
+   "variables": {
+    "p": "전류 쌍극자 모멘트 [A·m]",
+    "theta": "쌍극자 축과 관측 방향 사이 각 [rad]",
+    "sigma": "전도도 [S/m]",
+    "r": "거리 [m]"
+   },
+   "outputs": [
+    "phi",
+    "phi_uV"
+   ],
+   "assumptions": [
+    "준정적 (∇·J = 0, KCL의 연속체 형태)",
+    "무한 균질 등방 매질",
+    "r ≫ 쌍극자 크기"
+   ],
+   "valid": "경계(피부, 뼈)가 있으면 크기와 방향이 달라짐. 손목 단일 리드는 쌍극자 벡터의 한 성분만 봄.",
+   "keywords": [
+    "쌍극자",
+    "전위",
+    "심전도",
+    "부피 전도",
+    "포아송"
+   ],
+   "source": "https://en.wikipedia.org/wiki/Volume_conductor",
+   "example": {
+    "variables": {
+     "p": 1e-06,
+     "theta": 0,
+     "sigma": 0.2,
+     "r": 0.1
+    },
+    "expect": {
+     "phi_uV": 39.789
+    }
+   }
+  },
+  {
+   "name": "키르히호프-헬름홀츠 적분 (면 한 조각의 기여)",
+   "category": "wave",
+   "equation": "p(r) = ∮_S [ G(r|r0) ∂p/∂n(r0) − p(r0) ∂G/∂n(r|r0) ] dS,  G = e^{−jkR}/(4πR),  ∂G/∂n = −(1/R + jk) G cosβ",
+   "compute": [
+    "k = 2*pi*f/c",
+    "G_re = cos(k*R)/(4*pi*R)",
+    "G_im = -sin(k*R)/(4*pi*R)",
+    "dGdn_re = (-G_re/R + k*G_im)*cos_beta",
+    "dGdn_im = (-G_im/R - k*G_re)*cos_beta",
+    "dp_re = dS*(G_re*dpdn - p0*dGdn_re)",
+    "dp_im = dS*(G_im*dpdn - p0*dGdn_im)",
+    "dp_abs = hypot(dp_re, dp_im)"
+   ],
+   "variables": {
+    "f": "주파수 [Hz]",
+    "c": "전파 속도 [m/s]",
+    "R": "면 조각에서 관측점까지 거리 [m]",
+    "cos_beta": "면 법선과 R 방향 사이 각의 cos",
+    "p0": "면에서의 압력(또는 퍼텐셜), 실수 [Pa]",
+    "dpdn": "면에서의 법선 방향 미분, 실수 [Pa/m]",
+    "dS": "면 조각 넓이 [m²]"
+   },
+   "outputs": [
+    "k",
+    "dp_re",
+    "dp_im",
+    "dp_abs"
+   ],
+   "assumptions": [
+    "시간 조화 e^{jωt}",
+    "선형 균질 매질, 닫힌 면 S 안쪽에는 소스 없음",
+    "면 위 p, ∂p/∂n을 알고 있음 (여기선 실수값 한 조각)"
+   ],
+   "valid": "전체 장은 모든 면 조각의 dp를 더해야 함 (조각 크기 < 파장/6 권장). k→0 이면 라플라스 방정식의 그린 제3항등식이 되어 체표면 전위로 내부 장을 잇는 준정적 생체전기 문제와 같은 꼴.",
+   "keywords": [
+    "키르히호프",
+    "헬름홀츠",
+    "적분",
+    "음향",
+    "파동",
+    "그린 함수",
+    "가상 센서",
+    "음장 재구성"
+   ],
+   "source": "https://en.wikipedia.org/wiki/Kirchhoff_integral_theorem",
+   "example": {
+    "variables": {
+     "f": 1000,
+     "c": 343,
+     "R": 1,
+     "cos_beta": 1,
+     "p0": 1,
+     "dpdn": 0,
+     "dS": 0.01
+    },
+    "expect": {
+     "k": 18.318
+    }
+   }
+  },
+  {
+   "name": "가상 센서: 1차 칼만 필터 갱신",
+   "category": "virtual-sensor",
+   "equation": "예측 x⁻ = a x + b u, P⁻ = a² P + Q;  갱신 K = P⁻/(P⁻+R), x = x⁻ + K (z − x⁻), P = (1−K) P⁻",
+   "compute": [
+    "x_pred = a*x + b*u",
+    "P_pred = a^2*P + Q",
+    "K = P_pred/(P_pred + R)",
+    "x_new = x_pred + K*(z - x_pred)",
+    "P_new = (1 - K)*P_pred"
+   ],
+   "variables": {
+    "x": "이전 추정값",
+    "P": "이전 분산",
+    "a": "상태 전이 계수",
+    "b": "입력 계수",
+    "u": "입력",
+    "Q": "모델(과정) 잡음 분산",
+    "z": "이번 측정값",
+    "R": "측정 잡음 분산"
+   },
+   "outputs": [
+    "x_new",
+    "P_new",
+    "K"
+   ],
+   "assumptions": [
+    "선형 모델, 가우스 잡음",
+    "Q, R을 알고 있음 (모르면 데이터로 추정)"
+   ],
+   "valid": "측정하지 않은 상태를 모델과 다른 센서로 추정하는 가상 센서의 기본형. 비선형이면 EKF/UKF, 다변수면 행렬형 필요. P_new로 불확실도를 함께 보고해야 함.",
+   "keywords": [
+    "가상 센서",
+    "칼만",
+    "필터",
+    "추정",
+    "센서 융합",
+    "소프트 센서"
+   ],
+   "source": "https://en.wikipedia.org/wiki/Kalman_filter",
+   "example": {
+    "variables": {
+     "x": 0,
+     "P": 1,
+     "a": 1,
+     "b": 0,
+     "u": 0,
+     "Q": 0.01,
+     "z": 1,
+     "R": 0.5
+    },
+    "expect": {
+     "K": 0.6689
+    }
+   }
+  },
+  {
+   "name": "가상 센서: 역분산 가중 융합",
+   "category": "virtual-sensor",
+   "equation": "x̂ = (z1/σ1² + z2/σ2²) / (1/σ1² + 1/σ2²),  σ̂² = 1/(1/σ1² + 1/σ2²)",
+   "compute": [
+    "w1 = 1/s1^2",
+    "w2 = 1/s2^2",
+    "x_hat = (z1*w1 + z2*w2)/(w1 + w2)",
+    "s_hat = sqrt(1/(w1 + w2))"
+   ],
+   "variables": {
+    "z1": "센서 1 값",
+    "s1": "센서 1 표준편차",
+    "z2": "센서 2 값",
+    "s2": "센서 2 표준편차"
+   },
+   "outputs": [
+    "x_hat",
+    "s_hat"
+   ],
+   "assumptions": [
+    "두 측정이 같은 양을 보고 서로 독립",
+    "편향 없음"
+   ],
+   "valid": "상관된 오차나 편향이 있으면 과신함. 세 개 이상은 같은 꼴로 항을 늘림.",
+   "keywords": [
+    "가상 센서",
+    "융합",
+    "가중 평균",
+    "불확실도",
+    "센서 융합"
+   ],
+   "source": "https://en.wikipedia.org/wiki/Inverse-variance_weighting",
+   "example": {
+    "variables": {
+     "z1": 70,
+     "s1": 2,
+     "z2": 74,
+     "s2": 4
+    },
+    "expect": {
+     "x_hat": 70.8
+    }
+   }
+  },
+  {
+   "name": "가상 센서: 상보 필터 (기울기)",
+   "category": "virtual-sensor",
+   "equation": "θ = α (θ_prev + ω dt) + (1 − α) θ_acc,  θ_acc = atan2(a_y, a_z),  α = τ/(τ + dt)",
+   "compute": [
+    "alpha = tau/(tau + dt)",
+    "theta_acc = atan(ay/az)",
+    "theta = alpha*(theta_prev + omega*dt) + (1 - alpha)*theta_acc",
+    "theta_deg = theta*180/pi"
+   ],
+   "variables": {
+    "theta_prev": "이전 각 [rad]",
+    "omega": "자이로 각속도 [rad/s]",
+    "dt": "샘플 간격 [s]",
+    "ay": "가속도 y [m/s²]",
+    "az": "가속도 z [m/s²]",
+    "tau": "교차 시간 상수 [s]"
+   },
+   "outputs": [
+    "theta",
+    "theta_deg"
+   ],
+   "assumptions": [
+    "가속도가 주로 중력 (큰 움직임 없음)",
+    "az > 0 범위 (atan 사용)"
+   ],
+   "valid": "빠른 움직임 중에는 가속도 쪽 오차가 커짐. 자이로 드리프트는 τ보다 긴 시간에서 보정됨.",
+   "keywords": [
+    "가상 센서",
+    "상보 필터",
+    "기울기",
+    "자이로",
+    "가속도",
+    "자세"
+   ],
+   "source": "https://en.wikipedia.org/wiki/Complementary_filter",
+   "example": {
+    "variables": {
+     "theta_prev": 0,
+     "omega": 0.1,
+     "dt": 0.02,
+     "ay": 1,
+     "az": 9.75,
+     "tau": 0.5
+    },
+    "expect": {
+     "theta_deg": 0.3354
+    }
+   }
+  }
+ ]
+}

@@ -86,7 +86,10 @@ public final class Knowledge {
     public synchronized JSONObject add(JSONObject node) throws Exception {
         if (node.optString("name").trim().isEmpty() || node.optString("category").trim().isEmpty()) throw new IllegalArgumentException("node needs name and category");
         if (node.toString().length() > 8000) throw new IllegalArgumentException("node too large");
-        JSONObject n = new JSONObject(node.toString()).put("source", "learned");
+        JSONObject n = new JSONObject(node.toString());
+        String ref = n.optString("source");
+        if (!ref.isEmpty() && !"learned".equals(ref) && !n.has("ref")) n.put("ref", ref);
+        n.put("source", "learned");
         put(n);
         JSONArray learned = new JSONArray();
         for (JSONObject o : nodes) if ("learned".equals(o.optString("source"))) learned.put(o);

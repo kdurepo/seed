@@ -113,6 +113,31 @@ public class MemoryToolsTest {
         f.delete();
     }
 
+    /** The physics/sensing pack (knowledge-packs/, loaded at run time with knowledge_import): every node stores and its example computes. */
+    @Test public void knowledgePackNodesStoreAndCompute() throws Exception {
+        JSONObject pack = new JSONObject(new String(Files.readAllBytes(Paths.get("../knowledge-packs/physics-sensing.json")), "UTF-8"));
+        File f = File.createTempFile("learned", ".json");
+        f.delete();
+        Knowledge k = new Knowledge(new JSONArray(), f);
+        JSONArray nodes = pack.getJSONArray("nodes");
+        for (int i = 0; i < nodes.length(); i++) {
+            JSONObject n = nodes.getJSONObject(i);
+            k.add(n);
+            JSONObject ex = n.getJSONObject("example");
+            JSONObject r = MathTool.evalJson(new JSONObject().put("expressions", n.getJSONArray("compute")).put("variables", ex.getJSONObject("variables"))).getJSONObject("results");
+            JSONObject want = ex.getJSONObject("expect");
+            for (java.util.Iterator<String> it = want.keys(); it.hasNext(); ) {
+                String key = it.next();
+                assertEquals(n.getString("name") + " " + key, want.getDouble(key), r.getDouble(key), Math.max(1e-6, Math.abs(want.getDouble(key)) * 1e-3));
+            }
+        }
+        assertEquals(nodes.length(), k.size());
+        assertTrue(k.search("키르히호프 전류", 3).getJSONObject(0).getString("name").contains("키르히호프"));
+        assertTrue(k.search("가상 센서", 3).getJSONObject(0).getString("category").equals("virtual-sensor"));
+        assertTrue(k.search("키르히호프", 1).getJSONObject(0).optString("ref").startsWith("https://"));
+        f.delete();
+    }
+
     /** The map style comes only from sources the model passes; nothing is built in. */
     @Test public void mapStyleUsesOnlyGivenSources() throws Exception {
         String st = MapStyle.build("https://example.org/t/{z}/{y}/{x}.jpg", 256, "Example", "https://example.org/v.json", "building", "render_height", null, "#5EE6FF", "#070B14");
