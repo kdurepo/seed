@@ -47,7 +47,7 @@ for name,content in json.loads(pathlib.Path('assets.json').read_text()).items():
 PY
 mkdir -p private-output
 "$GRADLE" --no-daemon testDebugUnitTest :hubcore:test assembleDebug
-cp phone/build/outputs/apk/debug/phone-debug.apk private-output/S-v2.6-phone.apk 2>/dev/null || true
+cp phone/build/outputs/apk/debug/phone-debug.apk private-output/S-v2.7-phone.apk 2>/dev/null || true
 
-cp app/build/outputs/apk/debug/app-debug.apk private-output/S-v2.6-private.apk
-echo "APK: s-watch/private-output/S-v2.6-private.apk"
+cp app/build/outputs/apk/debug/app-debug.apk private-output/S-v2.7-private.apk
+echo "APK: s-watch/private-output/S-v2.7-private.apk"

@@ -52,7 +52,7 @@ final class PoseEstimator {
     long phaseTime;
     double sitting; // P(seated), smoothed
     double watchCheck;
-    String activity = "정지";
+    String activity = Txt.s(R.string.t_posees_1d441e);
     final double[] confidence = {0, 0, .1, .1};
     boolean leftWrist = true;
     /** +1 when the device +x axis points to the hand (default wear), -1 when the watch is worn flipped. Learned. */
@@ -111,7 +111,7 @@ final class PoseEstimator {
             zWrist = zWrist * Math.exp(-dt / tauZ) + (armUp || ballistic ? 0 : vz * dt);
             zHist[zHead] = zWrist; zTime[zHead] = timeMs; zHead = (zHead + 1) % zHist.length; zCount = Math.min(zHist.length, zCount + 1);
             // free fall (|a| ≪ g) = feet off the ground
-            if (am < 3.5) airborne += dt; else { if (airborne > .08) { landing = 1; event = "점프"; eventTime = timeMs; } airborne = 0; }
+            if (am < 3.5) airborne += dt; else { if (airborne > .08) { landing = 1; event = Txt.s(R.string.t_posees_217f7f); eventTime = timeMs; } airborne = 0; }
             landing *= Math.exp(-dt / .35);
             verticalEvents(timeMs);
         }
@@ -171,8 +171,8 @@ final class PoseEstimator {
         double prev = altitude;
         altitude += (1 - Math.exp(-dt / 1.5)) * (h - altitude);          // barometer noise is ~0.1 m, smooth it first
         climbRate += (1 - Math.exp(-dt / 3.0)) * ((altitude - prev) / dt - climbRate);
-        climb = cadence > 0 && Math.abs(climbRate) > .12 ? (climbRate > 0 ? "계단 오름" : "계단 내림")
-                : cadence <= 0 && Math.abs(climbRate) > .5 ? "엘리베이터" : "";
+        climb = cadence > 0 && Math.abs(climbRate) > .12 ? (climbRate > 0 ? Txt.s(R.string.t_posees_14f7df) : Txt.s(R.string.t_posees_2865c0))
+                : cadence <= 0 && Math.abs(climbRate) > .5 ? Txt.s(R.string.t_posees_b123f6) : "";
     }
 
     synchronized double climbRate() { return climbRate; }
@@ -198,10 +198,10 @@ final class PoseEstimator {
         double dz = zWrist - zMax, du = zWrist - zMin;
         double minutesStill = (now - startTime) / 60000.0;
         if (dz < -.22) {
-            event = "앉기"; eventTime = now; sitting = Math.max(sitting, .9);
+            event = Txt.s(R.string.t_posees_bb48f0); eventTime = now; sitting = Math.max(sitting, .9);
             personal.postureLabel(PersonalModel.postureFeatures(forearmElevation, activitySd, minutesStill), 1); lastLabel = now;
         } else if (du > .22) {
-            event = "일어서기"; eventTime = now; sitting = Math.min(sitting, .1);
+            event = Txt.s(R.string.t_posees_8be0ca); eventTime = now; sitting = Math.min(sitting, .1);
             personal.postureLabel(PersonalModel.postureFeatures(forearmElevation, activitySd, minutesStill), 0); lastLabel = now;
         }
     }
@@ -317,7 +317,7 @@ final class PoseEstimator {
         // only the last 3.5 s: walking is recognised within a few steps instead of after the whole buffer
         long newest = magTime[(magHead - 1 + mag.length) % mag.length];
         while (n > 64 && newest - magTime[(magHead - n + mag.length) % mag.length] > 3500) n--;
-        if (n < 64) { cadence = 0; activity = "정지"; return; }
+        if (n < 64) { cadence = 0; activity = Txt.s(R.string.t_posees_1d441e); return; }
         double[] x = new double[n]; long t0 = magTime[(magHead - n + mag.length) % mag.length], t1 = magTime[(magHead - 1 + mag.length) % mag.length];
         for (int i = 0; i < n; i++) x[i] = mag[(magHead - n + i + mag.length) % mag.length];
         double fs = (n - 1) * 1000.0 / Math.max(1, t1 - t0);
@@ -325,7 +325,7 @@ final class PoseEstimator {
         double var = 0; for (double v : x) var += (v - mean) * (v - mean); var /= n;
         double sd = Math.sqrt(var);
         activitySd = sd;
-        if (sd < .6 || fs < 8) { cadence = 0; activity = sd < .2 ? "정지" : "가벼운 움직임"; return; }
+        if (sd < .6 || fs < 8) { cadence = 0; activity = sd < .2 ? Txt.s(R.string.t_posees_1d441e) : Txt.s(R.string.t_posees_8e32bb); return; }
         int lo = (int) Math.max(2, fs / 3.4), hi = (int) Math.min(n / 2, fs / 1.1);
         double best = 0; int lag = 0;
         for (int l = lo; l <= hi; l++) {
@@ -333,10 +333,10 @@ final class PoseEstimator {
             s /= (n - l) * var;
             if (s > best) { best = s; lag = l; }
         }
-        if (best < .3 || lag == 0) { cadence = 0; activity = "불규칙 움직임"; return; }
+        if (best < .3 || lag == 0) { cadence = 0; activity = Txt.s(R.string.t_posees_49a33a); return; }
         cadence = fs / lag;
         double ex = exertion();
-        activity = cadence > 2.5 && (sd > 3.5 || (sd > 2.2 && ex > 40)) ? "달리기" : "걷기";
+        activity = cadence > 2.5 && (sd > 3.5 || (sd > 2.2 && ex > 40)) ? Txt.s(R.string.t_posees_e19c03) : Txt.s(R.string.t_posees_365c8d);
         lastStepTime = now;
         int peak = n - 1; double pv = -1e9;
         for (int i = Math.max(0, n - lag); i < n; i++) if (x[i] > pv) { pv = x[i]; peak = i; }
@@ -357,7 +357,7 @@ final class PoseEstimator {
             else if (minutesStill > 6 && activitySd < .3) { personal.postureLabel(f, 1); lastLabel = now; }
         }
         double p = cadence > 0 ? 0 : personal.sittingProbability(f);
-        if (now - eventTime < 20000 && (event.equals("앉기") || event.equals("일어서기"))) p = event.equals("앉기") ? .95 : .05; // physics event wins for a while
+        if (now - eventTime < 20000 && (event.equals(Txt.s(R.string.t_posees_bb48f0)) || event.equals(Txt.s(R.string.t_posees_8be0ca)))) p = event.equals(Txt.s(R.string.t_posees_bb48f0)) ? .95 : .05; // physics event wins for a while
         sitting += .1 * (p - sitting);
     }
 
@@ -394,7 +394,7 @@ final class PoseEstimator {
         boolean sitNow = cadence <= 0 && (sitting > .7 || (seat > .5 && sitting > .45));
         seat = first ? (sitNow ? 1 : 0) : seat + (1 - Math.exp(-dt / .6)) * ((sitNow ? 1 : 0) - seat);
         double hang = clamp((-forearmElevation - .7) / .5, 0, 1);
-        rootBob = cadence > 0 ? (activity.equals("달리기") ? .05 : .025) * Math.abs(Math.sin(Math.PI * cadence * (now - phaseTime) / 1000.0)) : 0;
+        rootBob = cadence > 0 ? (activity.equals(Txt.s(R.string.t_posees_e19c03)) ? .05 : .025) * Math.abs(Math.sin(Math.PI * cadence * (now - phaseTime) / 1000.0)) : 0;
         double crouchT = cadence > 0 || seat > .5 || now - lastArmUp < 2500 || movingTime > 1.6 ? 0 : clamp(-zWrist / .45, 0, 1) * hang;
         smCrouch = first ? crouchT : smCrouch + (1 - Math.exp(-dt / .15)) * (crouchT - smCrouch);
         double[][] r = new double[BodyModel.JOINTS][];
@@ -414,10 +414,10 @@ final class PoseEstimator {
             gaitPhase += (1 - Math.exp(-dt / (swinging ? .35 : 1.5))) * err;
             armPhaseLock += (1 - Math.exp(-dt / 2.0)) * ((swinging && Math.abs(err) < .6 ? 1 : 0) - armPhaseLock);
             stride = gaitPhase;
-            gaitAmp = personal.legAmplitude() * (activity.equals("달리기") ? 1.6 : 1);
+            gaitAmp = personal.legAmplitude() * (activity.equals(Txt.s(R.string.t_posees_e19c03)) ? 1.6 : 1);
         } else { gaitPhaseInit = false; armPhaseLock *= .98; }
         flexPrev = sm[0];
-        double stairs = climb.startsWith("계단") ? 1 : 0;
+        double stairs = climb.startsWith(Txt.s(R.string.t_posees_5fe512)) ? 1 : 0;
         double breath = Math.sin(2 * Math.PI * (now / 60000.0) * personal.respRate);
         // ---------- measured: left arm ----------
         r[BodyModel.L_SH] = mul(mul(rotXm(-sm[0]), rotZm(sm[1] + .02 * breath)), rotYm(sm[2]));

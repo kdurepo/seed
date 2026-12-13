@@ -7,7 +7,7 @@ import android.view.View;
 
 /** Transparent HUD over the 3D body: confidence arc, layer chip, controls, assistant, and a swipeable sensor card bar. */
 final class NativeScreen extends View {
-    interface Actions { void listen(); void settings(); void sensors(); void phone(); void layer(); void card(int layer); }
+    interface Actions { void listen(); void settings(); void sensors(); void phone(); void layer(); void card(int layer); boolean pick(float x, float y); }
 
     /** One sensor card: title, main value + unit, one short line, optional waveform, confidence (<0 = none), 3D layer to show. */
     static final class Card {
@@ -28,7 +28,7 @@ final class NativeScreen extends View {
         }
     }
 
-    static final String[] LAYERS = {"나", "맥박", "심장", "또렷함", "AI 예측"};
+    static final String[] LAYERS = {Txt.s(R.string.t_native_811e02), Txt.s(R.string.t_native_d9652f), Txt.s(R.string.t_bodymo_342af6), Txt.s(R.string.t_native_1d147e), Txt.s(R.string.t_native_b455ea)};
     static final int[] LAYER_COLOR = {0xff4fe3ff, 0xffd06bff, 0xffff4d7a, 0xff5cf2c8, 0xffa98bff};
     static final int CYAN = 0xff4fe3ff, MAGENTA = 0xffff4fa8, NAVY = 0x081530;
     private static final Typeface MONO = Typeface.create("monospace", Typeface.BOLD);
@@ -39,7 +39,7 @@ final class NativeScreen extends View {
     private float lastX, hr;
     private boolean moved, collecting, linked;
     private int layer;
-    private String region = "전체", state = "", message = "", source = "입력 없음", status = "", detail = "";
+    private String region = Txt.s(R.string.t_native_934dd2), state = "", message = "", source = Txt.s(R.string.t_native_19b6fc), status = "", detail = "";
     private long messageAt;
     private float confidence;
     private int legend; // Reconstruction.MODE_*
@@ -50,7 +50,7 @@ final class NativeScreen extends View {
     private boolean cardDrag;
     private volatile float mood = .7f;
     private int pokes;
-    static final String[] HELLO = {"안녕! 나 여기 있어요", "오늘도 같이 있을게요", "간지러워요 ㅎㅎ", "손목에서 다 느껴져요", "천천히 숨 쉬어 봐요"};
+    static final String[] HELLO = {Txt.s(R.string.t_native_1940e8), Txt.s(R.string.t_native_4d7936), Txt.s(R.string.t_native_031779), Txt.s(R.string.t_native_87af0c), Txt.s(R.string.t_native_337b6e)};
 
     NativeScreen(Context c, Actions callbacks) {
         super(c);
@@ -235,7 +235,7 @@ final class NativeScreen extends View {
             p.setTextAlign(Paint.Align.RIGHT); p.setTypeface(MONO); p.setTextSize(s * .026f); p.setColor(0xffff8cc6);
             c.drawText(Math.round(hr) + " BPM", cx + s * .43f, cy + s * .085f, p); p.setTextAlign(Paint.Align.CENTER);
         }
-        // header + layer chip in a HUD frame + "estimate, not a medical device"
+        // header + layer chip in a HUD frame
         p.setTextAlign(Paint.Align.CENTER); p.setTypeface(MONO); p.setTextSize(s * .026f); p.setLetterSpacing(.18f); p.setColor(0xcc4fe3ff);
         c.drawText(getContext().getString(R.string.hud_title), cx, h * .078f, p); p.setLetterSpacing(0);
         String chip = LAYERS[layer] + (zoom > 1.01f ? " · " + region : "");
@@ -245,7 +245,6 @@ final class NativeScreen extends View {
         brackets(c, r, s * .018f, linked ? 0xff75efbd : LAYER_COLOR[layer], 1.6f);
         circle(c, r.left + s * .026f, r.centerY(), s * .009f, linked ? 0xff75efbd : LAYER_COLOR[layer]);
         text(c, chip, cx + s * .012f, r.centerY() + s * .013f, s * .036f, 0xffe8f8ff, true);
-        text(c, getContext().getString(R.string.hud_disclaimer), cx, h * .108f, s * .025f, 0x99a8c8e0, false);
         // controls: layers / settings at the top, sensors / phone at the sides
         button(c, w * .22f, h * .26f, s * .058f, 3, false);
         button(c, w * .78f, h * .26f, s * .058f, 0, false);
@@ -275,13 +274,17 @@ final class NativeScreen extends View {
         // character speech bubble (points up at the character)
         if (!message.isEmpty() && System.currentTimeMillis() - messageAt < 4000) {
             p.setTextSize(s * .036f); p.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-            String m = message.length() > 22 ? message.substring(0, 21) + "…" : message;
-            float mw = Math.min(w * .74f, p.measureText(m) + s * .07f), my = h * .55f, mh = s * .06f;
+            // up to two lines; a long message (e.g. a tapped body part) breaks at " · "
+            String m1 = message, m2 = "";
+            if (message.length() > 22) { int cut = message.lastIndexOf(" · ", 22); if (cut < 6) cut = 21; m1 = message.substring(0, cut).trim(); m2 = message.substring(cut).replaceFirst("^ · ", "").trim(); if (m2.length() > 22) m2 = m2.substring(0, 21) + "…"; }
+            float tw2 = Math.max(p.measureText(m1), m2.isEmpty() ? 0 : p.measureText(m2));
+            float mw = Math.min(w * .8f, tw2 + s * .07f), my = h * .55f - (m2.isEmpty() ? 0 : s * .045f), mh = s * (m2.isEmpty() ? .06f : .105f);
             RectF mr = new RectF(cx - mw / 2, my, cx + mw / 2, my + mh);
-            p.setColor(0xe0081530); c.drawRoundRect(mr, mh / 2, mh / 2, p);
+            p.setColor(0xe0081530); c.drawRoundRect(mr, s * .03f, s * .03f, p);
             Path tail = new Path(); tail.moveTo(cx - s * .02f, my + 1); tail.lineTo(cx + s * .005f, my - s * .025f); tail.lineTo(cx + s * .02f, my + 1); tail.close(); c.drawPath(tail, p);
-            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.4f); p.setColor(0xcc4fe3ff); p.setShadowLayer(s * .012f, 0, 0, CYAN); c.drawRoundRect(mr, mh / 2, mh / 2, p); p.clearShadowLayer(); p.setStyle(Paint.Style.FILL);
-            text(c, m, cx, mr.centerY() + s * .013f, s * .036f, 0xffeafcff, true);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.4f); p.setColor(0xcc4fe3ff); p.setShadowLayer(s * .012f, 0, 0, CYAN); c.drawRoundRect(mr, s * .03f, s * .03f, p); p.clearShadowLayer(); p.setStyle(Paint.Style.FILL);
+            if (m2.isEmpty()) text(c, m1, cx, mr.centerY() + s * .013f, s * .036f, 0xffeafcff, true);
+            else { text(c, m1, cx, my + s * .045f, s * .036f, 0xffeafcff, true); text(c, m2, cx, my + s * .088f, s * .032f, 0xffa9e6f5, false); }
         }
         postInvalidateDelayed(state.isEmpty() ? 200 : 80); // marker and sweep animate
     }
@@ -309,7 +312,8 @@ final class NativeScreen extends View {
                     else if (x < w * .18f && Math.abs(y - h * .5f) < h * .1f) actions.sensors();
                     else if (x > w * .82f && Math.abs(y - h * .5f) < h * .1f) actions.phone();
                     else if (y > h * .87f) actions.listen();
-                    else { if (zoom > 1.01f) { zoom = 1; focusX = 0; focusY = 0; region = "전체"; } else say(HELLO[pokes++ % HELLO.length]); invalidate(); }
+                    else if (actions.pick(x, y)) invalidate(); // tapped a body part: focus it and show what is measured there
+                    else { if (zoom > 1.01f) { zoom = 1; focusX = 0; focusY = 0; region = Txt.s(R.string.t_native_934dd2); } else say(HELLO[pokes++ % HELLO.length]); invalidate(); }
                 }
                 return true;
         }

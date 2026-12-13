@@ -88,6 +88,16 @@ final class BodyGLView extends GLSurfaceView implements GLSurfaceView.Renderer {
     private int body, bg, shadow, vbo, dataVbo, ibo, quad, indexCount, uploaded = -1;
     private final float[] proj = new float[16], view = new float[16], vp = new float[16], bones = new float[BodyModel.JOINTS * 16];
     private float aspect = 1;
+    private int viewW = 1, viewH = 1;
+    /** Screen position (px) of every joint in the last frame, x0 y0 x1 y1 … ; NaN when behind the camera. */
+    volatile float[] jointsPx = new float[0];
+
+    /** Nearest joint to a tap within maxPx, or -1. */
+    int pick(float x, float y, float maxPx) {
+        float[] j = jointsPx; int best = -1; float bd = maxPx * maxPx;
+        for (int i = 0; i + 1 < j.length; i += 2) { if (Float.isNaN(j[i])) continue; float dx = j[i] - x, dy = j[i + 1] - y, d = dx * dx + dy * dy; if (d < bd) { bd = d; best = i / 2; } }
+        return best;
+    }
     private float[] field, conf;
     private FloatBuffer data;
     private final Runnable tick = new Runnable() { public void run() { requestRender(); postDelayed(this, 33); } };
@@ -143,6 +153,7 @@ final class BodyGLView extends GLSurfaceView implements GLSurfaceView.Renderer {
 
     @Override public void onSurfaceChanged(GL10 unused, int w, int h) {
         GLES20.glViewport(0, 0, w, h);
+        viewW = w; viewH = h;
         aspect = w / (float) Math.max(1, h);
         Matrix.perspectiveM(proj, 0, 28, aspect, .5f, 30);
     }
@@ -169,7 +180,16 @@ final class BodyGLView extends GLSurfaceView implements GLSurfaceView.Renderer {
         Matrix.setLookAtM(view, 0, ex, ey, ez, tx, ty, 0, 0, 1, 0);
         Matrix.multiplyMM(vp, 0, proj, 0, view, 0);
         long now = System.currentTimeMillis();
-        PoseEstimator.skin(r.pose.rotations(now), r.pose.rootOffset(), bones);
+        double[][] rots = r.pose.rotations(now); double rootY = r.pose.rootOffset();
+        PoseEstimator.skin(rots, rootY, bones);
+        double[][] pos = PoseEstimator.positions(rots, rootY);
+        float[] px = new float[pos.length * 2], v4 = new float[4];
+        for (int j = 0; j < pos.length; j++) {
+            Matrix.multiplyMV(v4, 0, vp, 0, new float[]{(float) pos[j][0], (float) pos[j][1], (float) pos[j][2], 1}, 0);
+            if (v4[3] <= 0) { px[2 * j] = Float.NaN; px[2 * j + 1] = Float.NaN; continue; }
+            px[2 * j] = (v4[0] / v4[3] * .5f + .5f) * viewW; px[2 * j + 1] = (1 - (v4[1] / v4[3] * .5f + .5f)) * viewH;
+        }
+        jointsPx = px;
         int mode = r.frame(now, layer, field, conf);
         data.position(0);
         for (int v = 0; v < field.length; v++) { data.put(field[v]); data.put(conf[v]); }

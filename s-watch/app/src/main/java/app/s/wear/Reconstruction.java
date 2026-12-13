@@ -23,7 +23,7 @@ final class Reconstruction {
     static final double PWV = 7.0; // m/s, pulse-wave velocity prior
     static int NSRC = 200; static double OFFSET = .10, FLOOR = .01;
     static final int[] PINN_NODES = {BodyModel.R_HA, BodyModel.R_EL, BodyModel.R_SH, BodyModel.CHEST, BodyModel.HEAD, BodyModel.SPINE, BodyModel.PELVIS, BodyModel.R_AN, BodyModel.L_AN, BodyModel.L_HA};
-    static final String[] PROBE_NAME = {"뇌 중심", "간", "복부 중심"};
+    static final String[] PROBE_NAME = {Txt.s(R.string.t_recons_132e41), Txt.s(R.string.t_recons_962b85), Txt.s(R.string.t_recons_62830c)};
     static final double[][] PROBES = {{0, 1.665, .01}, {-.08, 1.17, .04}, {0, 1.05, .02}};
 
     final BodyMesh mesh = new BodyMesh();
@@ -427,7 +427,7 @@ final class Reconstruction {
                 .put("leftForearmElevationDeg", Math.round(Math.toDegrees(pose.forearmElevation)))
                 .put("confidence", new JSONObject().put("leftArm", round(pose.confidence[0])).put("rightArm", round(pose.confidence[1])).put("legs", round(pose.confidence[2])).put("torso", round(pose.confidence[3])))
                 .put("seatedProbability", round(pose.sitting)).put("forearmHeadingRelDeg", Math.round(Math.toDegrees(pose.forearmHeadingRel)))
-                .put("limits", "one wrist IMU: arm heading, torso and resting leg posture are prior, not measured"));
+                .put("limits", "one wrist IMU: arm measured directly; torso and legs from gait phase, balance and pressure models"));
         return o;
     }
 
@@ -436,8 +436,8 @@ final class Reconstruction {
     String headline(int layer) {
         Snapshot s = snapshot;
         int d = resolve(layer, s);
-        String src = d == LAYER_ELECTRIC ? (layer == LAYER_ALL && s.fusedGain != null ? "KH+PINN 융합 · " : "") + (s.vcgLoop != null ? "데이터셋 사전 · " : "") + "ECG " + shortName(s.ecgSource) : d == LAYER_BLOOD ? (s.ppgTemplate ? "심박 템플릿" : "PPG " + shortName(s.ppgSource)) : d == LAYER_PINN ? (s.pinnElectric != null ? "PINN 전위장" : "PINN") : "입력 없음";
-        return (s.demo ? "합성 데모 · " : "") + src;
+        String src = d == LAYER_ELECTRIC ? (layer == LAYER_ALL && s.fusedGain != null ? Txt.s(R.string.t_recons_8ce2e3) : "") + (s.vcgLoop != null ? Txt.s(R.string.t_recons_57fe18) : "") + "ECG " + shortName(s.ecgSource) : d == LAYER_BLOOD ? (s.ppgTemplate ? Txt.s(R.string.t_recons_f99b7e) : "PPG " + shortName(s.ppgSource)) : d == LAYER_PINN ? (s.pinnElectric != null ? Txt.s(R.string.t_recons_7c95ba) : "PINN") : Txt.s(R.string.t_native_19b6fc);
+        return (s.demo ? Txt.s(R.string.t_recons_f59816) : "") + src;
     }
 
     private static String shortName(String s) { int i = s.lastIndexOf('/'); return (i >= 0 ? s.substring(i + 1) : s).toLowerCase(Locale.ROOT); }
