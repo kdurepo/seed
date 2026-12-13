@@ -47,5 +47,5 @@ for name,content in json.loads(pathlib.Path('assets.json').read_text()).items():
 PY
 "$GRADLE" --no-daemon assembleDebug
 mkdir -p private-output
-cp app/build/outputs/apk/debug/app-debug.apk private-output/S-v1.3-private.apk
-echo "APK: s-watch/private-output/S-v1.3-private.apk"
+cp app/build/outputs/apk/debug/app-debug.apk private-output/S-v1.4-private.apk
+echo "APK: s-watch/private-output/S-v1.4-private.apk"
