@@ -228,7 +228,7 @@ func (s *mcpServer) start() error {
 		s.in = in
 		go s.readLoop(out)
 	}
-	if _, err := s.request(ctx, "initialize", M{"protocolVersion": "2025-06-18", "capabilities": M{}, "clientInfo": M{"name": "s-node", "version": "2.5"}}); err != nil {
+	if _, err := s.request(ctx, "initialize", M{"protocolVersion": "2025-06-18", "capabilities": M{}, "clientInfo": M{"name": "s-node", "version": "2.6"}}); err != nil {
 		return err
 	}
 	s.notify("notifications/initialized")

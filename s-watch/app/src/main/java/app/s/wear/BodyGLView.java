@@ -26,7 +26,7 @@ final class BodyGLView extends GLSurfaceView implements GLSurfaceView.Renderer {
             " vW = w.xyz; vN = (m * vec4(aNor, 0.0)).xyz; vD = aData; vR = aPos; vB = aBone; gl_Position = uVP * w; }\n";
     private static final String BODY_FS =
             "precision mediump float;\n" +
-            "uniform vec3 uEye; uniform float uMode; uniform float uBlink; uniform float uSmile; uniform float uTalk;\n" +
+            "uniform vec3 uEye; uniform float uMode; uniform float uBlink; uniform float uSmile; uniform float uTalk; uniform float uTime; uniform float uHolo;\n" +
             "varying vec3 vN; varying vec3 vW; varying vec2 vD; varying vec3 vR; varying float vB;\n" +
             // character face and hair, painted procedurally on the head in rest-pose coordinates
             "vec3 face(vec3 col){ if (abs(vB - 3.0) > 0.5) return col;\n" +
@@ -51,26 +51,36 @@ final class BodyGLView extends GLSurfaceView implements GLSurfaceView.Renderer {
             "vec3 confmap(float c){ return mix(mix(vec3(0.33,0.34,0.42), vec3(0.98,0.78,0.30), clamp(c*2.0,0.0,1.0)), vec3(0.20,0.92,0.72), clamp(c*2.0-1.0,0.0,1.0)); }\n" +
             "void main(){\n" +
             " vec3 N = normalize(vN); vec3 V = normalize(uEye - vW); if (dot(N,V) < 0.0) N = -N;\n" +
-            " vec3 base = vec3(0.86,0.85,0.90); vec3 fc = base; float amt = 0.0;\n" +
+            " bool holo = uHolo > 0.5; vec3 base = holo ? vec3(0.30,0.62,0.86) : vec3(0.86,0.85,0.90); vec3 fc = base; float amt = 0.0;\n" +
             " if (uMode > 0.5 && uMode < 1.5) { fc = diverging(vD.x * 1.4); amt = vD.y; }\n" +
             " else if (uMode > 1.5 && uMode < 2.5) { fc = pulse(vD.x); amt = vD.y; }\n" +
             " else if (uMode > 2.5) { fc = confmap(vD.x); amt = 1.0; }\n" +
-            " vec3 albedo = face(mix(base, fc, clamp(amt,0.0,1.0) * 0.95));\n" +
+            " vec3 albedo = face(mix(base, fc, clamp(amt,0.0,1.0) * (holo ? 0.35 : 0.95)));\n" +
             " vec3 L1 = normalize(vec3(-0.45,0.80,0.60)); vec3 L2 = normalize(vec3(0.70,0.15,-0.45));\n" +
             " float wrap = max((dot(N,L1) + 0.30) / 1.30, 0.0); float back = max(dot(N,L2),0.0) * 0.30;\n" +
             " vec3 amb = mix(vec3(0.07,0.08,0.10), vec3(0.26,0.30,0.34), N.y*0.5+0.5);\n" +
             " vec3 H = normalize(L1 + V); float spec = pow(max(dot(N,H),0.0), 40.0) * 0.20;\n" +
             " float rim = pow(1.0 - max(dot(N,V),0.0), 3.0);\n" +
             " vec3 col = albedo * (amb + 0.78*wrap + back) + vec3(spec) + rim * vec3(0.30,0.80,0.90) * 0.40;\n" +
+            // holographic body scan (layer "나"): dim translucent blue, bright fresnel edge, fine scan lines and a sweeping band
+            " if (holo) { float fres = pow(1.0 - max(dot(N,V),0.0), 2.2);\n" +
+            "  float lines = 0.5 + 0.5 * sin(vW.y * 260.0); float band = smoothstep(0.07, 0.0, abs(vW.y - (mod(uTime * 0.45, 2.4) - 0.2)));\n" +
+            "  col = albedo * (0.22 + 0.62 * wrap) + vec3(0.30,0.92,1.0) * fres * 1.15 + vec3(0.20,0.80,1.0) * (0.06 * lines + 0.50 * band) + vec3(spec) * 0.6; }\n" +
+            " else col += rim * vec3(0.25,0.85,1.0) * 0.25;\n" +
             " gl_FragColor = vec4(col, 1.0); }\n";
     private static final String BG_VS = "attribute vec2 aPos; varying vec2 vP; void main(){ vP = aPos; gl_Position = vec4(aPos, 0.999, 1.0); }\n";
-    private static final String BG_FS = "precision mediump float; uniform vec2 uAspect; varying vec2 vP;\n" +
-            "void main(){ vec2 p = vP * uAspect; float r = length(p - vec2(0.0, 0.05));\n" +
-            " vec3 c = mix(vec3(0.085,0.17,0.20), vec3(0.018,0.030,0.042), smoothstep(0.0, 1.05, r));\n" +
-            " float ring = smoothstep(0.004, 0.0, abs(r - 0.62)) * 0.07 + smoothstep(0.004, 0.0, abs(r - 0.82)) * 0.05;\n" +
-            " gl_FragColor = vec4(c + vec3(0.45,0.85,0.80) * ring, 1.0); }\n";
+    /** HUD backdrop: deep navy, faint grid, cyan rings and a slowly turning magenta arc. Same formula in tools/Preview. */
+    private static final String BG_FS = "precision mediump float; uniform vec2 uAspect; uniform float uTime; varying vec2 vP;\n" +
+            "void main(){ vec2 p = vP * uAspect; vec2 q = p - vec2(0.0, 0.05); float r = length(q);\n" +
+            " vec3 c = mix(vec3(0.035,0.075,0.17), vec3(0.006,0.012,0.035), smoothstep(0.0, 1.05, r));\n" +
+            " vec2 g = abs(fract(p * 9.0) - 0.5); float grid = smoothstep(0.47, 0.5, max(g.x, g.y)) * 0.06 * (1.0 - smoothstep(0.25, 0.95, r));\n" +
+            " float ring = smoothstep(0.005, 0.0, abs(r - 0.62)) * 0.16 + smoothstep(0.004, 0.0, abs(r - 0.82)) * 0.10;\n" +
+            " float a = atan(q.y, q.x); float dash = step(0.55, fract(a * 9.549 + uTime * 0.05));\n" +
+            " float mag = smoothstep(0.006, 0.0, abs(r - 0.72)) * step(0.2, sin(a * 2.0 + uTime * 0.25)) * 0.22;\n" +
+            " gl_FragColor = vec4(c + vec3(0.20,0.80,1.0) * (grid + ring * (0.6 + 0.4 * dash)) + vec3(1.0,0.25,0.75) * mag, 1.0); }\n";
     private static final String SH_VS = "uniform mat4 uVP; attribute vec2 aPos; varying vec2 vP; void main(){ vP = aPos; gl_Position = uVP * vec4(aPos.x * 0.55, 0.002, aPos.y * 0.40, 1.0); }\n";
-    private static final String SH_FS = "precision mediump float; varying vec2 vP; void main(){ float r = length(vP); gl_FragColor = vec4(0.0, 0.0, 0.0, 0.55 * (1.0 - smoothstep(0.2, 1.0, r))); }\n";
+    private static final String SH_FS = "precision mediump float; varying vec2 vP; void main(){ float r = length(vP); float ringA = smoothstep(0.06, 0.0, abs(r - 0.82)) * 0.8 + smoothstep(0.05, 0.0, abs(r - 0.55)) * 0.45;\n" +
+            " gl_FragColor = vec4(vec3(0.25,0.85,1.0), 0.18 * (1.0 - smoothstep(0.1, 1.0, r)) + ringA * 0.5); }\n";
 
     private final NativeScreen hud;
     private volatile Reconstruction recon;
@@ -138,12 +148,14 @@ final class BodyGLView extends GLSurfaceView implements GLSurfaceView.Renderer {
     }
 
     @Override public void onDrawFrame(GL10 unused) {
-        GLES20.glClearColor(.02f, .03f, .04f, 1);
+        GLES20.glClearColor(.006f, .012f, .035f, 1);
+        float time = (android.os.SystemClock.uptimeMillis() % 3_600_000L) / 1000f;
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
         // background
         GLES20.glDisable(GLES20.GL_DEPTH_TEST);
         GLES20.glUseProgram(bg);
         GLES20.glUniform2f(GLES20.glGetUniformLocation(bg, "uAspect"), aspect >= 1 ? aspect : 1, aspect >= 1 ? 1 : 1 / aspect);
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(bg, "uTime"), time);
         drawQuad(bg);
         Reconstruction r = recon;
         if (r == null) return;
@@ -184,6 +196,8 @@ final class BodyGLView extends GLSurfaceView implements GLSurfaceView.Renderer {
         GLES20.glUniform1f(GLES20.glGetUniformLocation(body, "uBlink"), blink);
         GLES20.glUniform1f(GLES20.glGetUniformLocation(body, "uSmile"), hud.mood());
         GLES20.glUniform1f(GLES20.glGetUniformLocation(body, "uTalk"), talk);
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(body, "uTime"), time);
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(body, "uHolo"), layer == 0 ? 1 : 0); // "나" layer = holographic body scan
         int aPos = GLES20.glGetAttribLocation(body, "aPos"), aNor = GLES20.glGetAttribLocation(body, "aNor"), aBone = GLES20.glGetAttribLocation(body, "aBone"), aData = GLES20.glGetAttribLocation(body, "aData");
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vbo);
         GLES20.glEnableVertexAttribArray(aPos); GLES20.glVertexAttribPointer(aPos, 3, GLES20.GL_FLOAT, false, 28, 0);

@@ -71,4 +71,6 @@
     <string name="h_t_stopped">멈춤</string>
     <string name="h_t_unknown">모름</string>
     <string name="h_open_failed">기기 관리 창을 열 수 없어요: %1$s</string>
+    <string name="hud_title">BODY SCAN</string>
+    <string name="hud_disclaimer">추정치 · 의료기기 아님</string>
 </resources>
