@@ -56,4 +56,13 @@ public class SensorMathTest {
         double[] buzz = new double[50]; for (int i = 0; i < 50; i++) buzz[i] = 9.8 + (i % 2 == 0 ? .1 : -.1);
         assertTrue(SensorMath.mmg(buzz) > 5);
     }
+
+    @Test public void ecgMotionSeesNoiseAndWander() {
+        double[] clean = new double[1000], noisy = new double[1000], moving = new double[1000];
+        java.util.Random rnd = new java.util.Random(1);
+        for (int i = 0; i < 1000; i++) { double q = (i % 400 < 6) ? 1 : 0; clean[i] = q; noisy[i] = q + .08 * rnd.nextGaussian(); moving[i] = q + .5 * Math.sin(i / 80.0); }
+        double[] c = SensorMath.ecgMotion(clean), n = SensorMath.ecgMotion(noisy), m = SensorMath.ecgMotion(moving);
+        assertTrue(n[0] > c[0]);
+        assertTrue(m[1] > c[1] + .3);
+    }
 }

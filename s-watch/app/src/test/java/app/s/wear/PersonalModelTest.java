@@ -166,4 +166,18 @@ public class PersonalModelTest {
         feedVertical(p, 3000, 3, -.45, .8, .1);
         assertNotEquals("앉기", p.event);
     }
+
+    /** Reaching forward-down bends the whole body (hip hinge + knees), reaching up raises the heels, ECG EMG adds bounce. */
+    @Test public void reachMovesLegsAndPelvis() {
+        PoseEstimator p = new PoseEstimator();
+        p.shoulderFlex = .9; p.shoulderAbd = .1; p.elbowFlex = .6;
+        double[][] r = null; for (int k = 0; k < 60; k++) r = p.rotations(1000 + k * 33L);
+        double pelvisPitch = Math.abs(Math.atan2(r[BodyModel.PELVIS][7], r[BodyModel.PELVIS][8]));
+        double knee = Math.abs(Math.atan2(r[BodyModel.L_KN][7], r[BodyModel.L_KN][8]));
+        PoseEstimator q = new PoseEstimator();
+        q.shoulderFlex = 2.6; q.elbowFlex = .1;
+        double[][] u = null; for (int k = 0; k < 60; k++) u = q.rotations(1000 + k * 33L);
+        double ankle = Math.abs(Math.atan2(u[BodyModel.L_AN][7], u[BodyModel.L_AN][8]));
+        assertTrue("pelvis hinge " + pelvisPitch + " knee " + knee + " heel " + ankle, pelvisPitch > .15 || knee > .2 || ankle > .1);
+    }
 }

@@ -259,9 +259,27 @@ final class NativeScreen extends View {
                 float f = Math.min(1, Math.abs(swipe) / cw);
                 drawCard(c, list.get(i), cx + swipe, top, cw, ch, s, (int) (255 * (1 - .6f * f)));
                 if (j != i) drawCard(c, list.get(j), cx + swipe + (swipe < 0 ? cw + s * .04f : -cw - s * .04f), top, cw, ch, s, (int) (255 * (.4f + .6f * f)));
-            } else drawCard(c, list.get(i), cx, top, cw, ch, s, 255);
+            } else {
+                // peek of the neighbouring cards so the bar reads as swipeable
+                if (list.size() > 1) {
+                    c.save(); c.clipRect(0, top, cx - cw / 2 - s * .012f, top + ch);
+                    drawCard(c, list.get(Math.floorMod(i - 1, list.size())), cx - cw - s * .04f, top, cw, ch, s, 90); c.restore();
+                    c.save(); c.clipRect(cx + cw / 2 + s * .012f, top, w, top + ch);
+                    drawCard(c, list.get(Math.floorMod(i + 1, list.size())), cx + cw + s * .04f, top, cw, ch, s, 90); c.restore();
+                }
+                drawCard(c, list.get(i), cx, top, cw, ch, s, 255);
+            }
+            if (list.size() > 1 && Math.abs(swipe) <= 1) { // pulsing chevrons on both edges
+                float t = (System.currentTimeMillis() % 1600) / 1600f, nudge = s * .008f * (float) Math.sin(2 * Math.PI * t);
+                int ca = (int) (150 + 100 * Math.sin(2 * Math.PI * t)); int col = (ca << 24) | (CYAN & 0xffffff);
+                float my = top + ch / 2, ax = s * .02f, ay = s * .03f, lx = cx - cw / 2 - s * .03f - nudge, rx = cx + cw / 2 + s * .03f + nudge;
+                line(c, lx + ax / 2, my - ay, lx - ax / 2, my, col, s * .008f); line(c, lx - ax / 2, my, lx + ax / 2, my + ay, col, s * .008f);
+                line(c, rx - ax / 2, my - ay, rx + ax / 2, my, col, s * .008f); line(c, rx + ax / 2, my, rx - ax / 2, my + ay, col, s * .008f);
+                postInvalidateDelayed(50);
+            }
             int n = list.size(); float dy = top + ch + s * .025f, gap = s * .022f, x0 = cx - gap * (n - 1) / 2;
             for (int k = 0; k < n; k++) circle(c, x0 + gap * k, dy, k == i ? s * .007f : s * .0045f, k == i ? CYAN : 0x665f86a6);
+            text(c, (i + 1) + " / " + n, cx + gap * (n + 1) / 2 + s * .045f, dy + s * .009f, s * .024f, 0xaa8fd8f0, false);
         }
         // assistant bubble
         float bx = cx, by = h * .935f, br = s * .04f;

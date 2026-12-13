@@ -77,4 +77,18 @@ final class SensorMath {
         }
         return Math.sqrt(sum / n) / 9.80665 * 1000.0;
     }
+
+    /**
+     * Movement cues from one ECG lead: {emg, wander} in 0..1. EMG = RMS of the second difference (high-frequency muscle
+     * power) relative to the QRS swing; wander = range of the ~0.13 s moving baseline relative to the QRS swing.
+     */
+    static double[] ecgMotion(double[] e) {
+        if (e.length < 128) return new double[]{0, 0};
+        double pp = Math.max(1e-6, peakToPeak(e)), s2 = 0;
+        for (int i = 1; i < e.length - 1; i++) { double d = e[i + 1] - 2 * e[i] + e[i - 1]; s2 += d * d; }
+        double emg = Math.sqrt(s2 / (e.length - 2)) / pp;
+        int w = 64; double lo = Double.MAX_VALUE, hi = -Double.MAX_VALUE, acc = 0;
+        for (int i = 0; i < e.length; i++) { acc += e[i]; if (i >= w) acc -= e[i - w]; if (i >= w - 1) { double m = acc / w; lo = Math.min(lo, m); hi = Math.max(hi, m); } }
+        return new double[]{Math.max(0, Math.min(1, (emg - .03) / .1)), Math.max(0, Math.min(1, ((hi - lo) / pp - .15) / .6))};
+    }
 }

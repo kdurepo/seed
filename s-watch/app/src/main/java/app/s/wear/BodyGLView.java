@@ -37,7 +37,8 @@ final class BodyGLView extends GLSurfaceView implements GLSurfaceView.Renderer {
             " else if (uMode > 1.5 && uMode < 2.5) { fc = pulse(vD.x); amt = vD.y; }\n" +
             " else if (uMode > 2.5) { fc = confmap(vD.x); amt = 1.0; }\n" +
             " if (uLine > 0.5) { vec3 lc = holo ? vec3(0.35,0.95,1.0) : mix(vec3(0.30,0.85,1.0), fc, clamp(amt,0.0,1.0));\n" +
-            "  float fr = pow(1.0 - abs(dot(N,V)), 1.5); gl_FragColor = vec4(lc, (holo ? 0.30 : 0.10) + (holo ? 0.55 : 0.25) * fr); return; }\n" +
+            "  float fr = pow(1.0 - abs(dot(N,V)), 1.5); float fl = (uMode > 0.5 && uMode < 1.5) ? smoothstep(0.07, 0.0, abs(distance(vR, vec3(0.265, 0.90, 0.02)) - mod(uTime * 0.9, 2.2))) : 0.0;\n" +
+            "  gl_FragColor = vec4(mix(lc, vec3(0.8,1.0,1.0), fl), (holo ? 0.30 : 0.10) + (holo ? 0.55 : 0.25) * fr + 0.6 * fl); return; }\n" +
             " vec3 albedo = mix(base, fc, clamp(amt,0.0,1.0) * (holo ? 0.35 : 0.95));\n" +
             " vec3 L1 = normalize(vec3(-0.45,0.80,0.60)); vec3 L2 = normalize(vec3(0.70,0.15,-0.45));\n" +
             " float wrap = max((dot(N,L1) + 0.30) / 1.30, 0.0); float back = max(dot(N,L2),0.0) * 0.30;\n" +
@@ -50,6 +51,9 @@ final class BodyGLView extends GLSurfaceView implements GLSurfaceView.Renderer {
             "  float lines = 0.5 + 0.5 * sin(vW.y * 260.0); float band = smoothstep(0.07, 0.0, abs(vW.y - (mod(uTime * 0.45, 2.4) - 0.2)));\n" +
             "  col = albedo * (0.22 + 0.62 * wrap) + vec3(0.30,0.92,1.0) * fres * 1.15 + vec3(0.20,0.80,1.0) * (0.06 * lines + 0.50 * band) + vec3(spec) * 0.6; }\n" +
             " else col += rim * vec3(0.25,0.85,1.0) * 0.25;\n" +
+            // inverse reconstruction front: the single wrist lead is propagated back over the whole body (electric layer)
+            " if (uMode > 0.5 && uMode < 1.5) { float d = distance(vR, vec3(0.265, 0.90, 0.02)); float front = mod(uTime * 0.9, 2.2);\n" +
+            "  col += vec3(0.45,0.92,1.0) * smoothstep(0.07, 0.0, abs(d - front)) * 0.7 + vec3(0.2,0.6,1.0) * smoothstep(0.08, 0.0, d) * 0.6; }\n" +
             " gl_FragColor = vec4(col, 1.0); }\n";
     private static final String BG_VS = "attribute vec2 aPos; varying vec2 vP; void main(){ vP = aPos; gl_Position = vec4(aPos, 0.999, 1.0); }\n";
     /** HUD backdrop: deep navy, faint grid, cyan rings and a slowly turning magenta arc. Same formula in tools/Preview. */

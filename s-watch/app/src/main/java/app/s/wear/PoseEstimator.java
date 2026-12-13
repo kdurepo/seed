@@ -365,6 +365,13 @@ final class PoseEstimator {
     private long lastRot, lastPoseUpdate;
     private final double[] sm = {.05, .12, 0, .25};
     private double smHeadingX, smTwist, smLook, attention, seat, smCrouch, rootBob;
+    private double smBend, smUp, energy, ecgEmg, ecgWander; private long ecgCueTime;
+
+    /**
+     * Whole-body cues read back out of the single wrist ECG lead: surface EMG (high-frequency power relative to the QRS)
+     * and electrode-motion baseline wander. Both rise with muscle effort and body movement anywhere on the conductor.
+     */
+    synchronized void ecgCue(double emgRel, double wanderRel, long now) { ecgEmg = emgRel; ecgWander = wanderRel; ecgCueTime = now; }
     private double rArmX, rArmXv, rArmZ = .12, rArmZv; // right-arm pendulum (sagittal, lateral) driven by the torso
 
     /** Recent wrist angular speed (rad/s), used as "attention" on the arm. */
@@ -425,7 +432,7 @@ final class PoseEstimator {
         double[] hand = direction(sm); // forearm direction in the body frame (x left, y up, z forward)
         // ---------- coupled: torso follows the arm ----------
         double reach = clamp(Math.hypot(hand[0], hand[2]), 0, 1) * clamp(sm[0] / 1.2 + sm[1] / 1.4, 0, 1);
-        double twistTarget = (cadence > 0 ? -.12 * Math.sin(stride) : 0) + .45 * hand[0] * reach; // rotate towards a sideways reach
+        double twistTarget = clamp((cadence > 0 ? -.12 * Math.sin(stride) : 0) + .9 * hand[0] * reach, -.8, .8); // rotate towards a sideways reach
         double headingTarget = hand[0] * reach;
         double ka = first ? 1 : 1 - Math.exp(-dt / .25);
         double prevTwist = smTwist;
@@ -437,6 +444,14 @@ final class PoseEstimator {
         double shift = Math.sin(2 * Math.PI * tsec / 9.7) + .35 * Math.sin(2 * Math.PI * tsec / 4.3 + 1.3);
         double stand = (1 - seat) * (cadence > 0 ? 0 : 1);
         double sway = .022 * Math.sin(2 * Math.PI * .21 * tsec) * stand;
+        // reach synergies (trunk carries ~30 % of a reach): hip hinge when the arm reaches forward-down, extension when it reaches up
+        double kb = first ? 1 : 1 - Math.exp(-dt / .3);
+        smBend += kb * (stand * clamp((sm[0] - .35) / .7, 0, 1) * clamp((1.9 - sm[0]) / .6, 0, 1) * (.6 + .4 * clamp(.5 - hand[1], 0, 1)) - smBend); // forward / forward-down reach
+        smUp += kb * (stand * clamp((sm[0] - 1.7) / .9, 0, 1) - smUp);
+        // movement energy: wrist angular speed plus ECG-derived EMG / motion artefact (fresh within 3 s)
+        double ecgE = now - ecgCueTime < 3000 ? clamp(.6 * ecgEmg + .8 * ecgWander, 0, 1) : 0;
+        energy += (first ? 1 : 1 - Math.exp(-dt / .4)) * (Math.max(clamp(gyroRecent() / 3.0, 0, 1), ecgE) - energy);
+        double bounce = stand * energy * (.5 + .5 * Math.sin(2 * Math.PI * 1.6 * tsec));
         // ---------- legs ----------
         double hipL, hipR, kneeL, kneeR, hipAbL = 0, hipAbR = 0;
         if (cadence > 0) {
@@ -456,16 +471,18 @@ final class PoseEstimator {
             // squat / bend: wrist height (double-integrated vertical acceleration) drops while the arm hangs
             double sq = smCrouch;
             hipL += 1.25 * sq; hipR += 1.25 * sq; kneeL += 2.1 * sq; kneeR += 2.1 * sq;
+            kneeL += .3 * smBend + .22 * bounce; kneeR += .3 * smBend + .22 * bounce; hipL += .12 * bounce; hipR += .12 * bounce;
             // jump: tuck in the air, absorb on landing
             double tuck = clamp(airborne / .15, 0, 1);
             hipL += .5 * tuck + .45 * landing; hipR += .5 * tuck + .45 * landing; kneeL += .9 * tuck + .8 * landing; kneeR += .9 * tuck + .8 * landing;
         }
         double roll = cadence > 0 ? .06 * Math.sin(stride) : stand * .07 * clamp(shift / 1.2, -1, 1);
-        r[BodyModel.PELVIS] = mul(rotYm(bodyYaw + (cadence > 0 ? .08 * Math.sin(stride) : 0)), mul(rotZm(roll), rotXm(sway + .25 * smCrouch)));
-        r[BodyModel.L_HIP] = mul(rotZm(-r_z(r[BodyModel.PELVIS]) + hipAbL), rotXm(-hipL - sway));
-        r[BodyModel.R_HIP] = mul(rotZm(-r_z(r[BodyModel.PELVIS]) + hipAbR), rotXm(-hipR - sway));
+        double hinge = .5 * smBend - .1 * smUp;
+        r[BodyModel.PELVIS] = mul(rotYm(bodyYaw + (cadence > 0 ? .08 * Math.sin(stride) : .35 * smTwist)), mul(rotZm(roll), rotXm(sway + .25 * smCrouch + hinge)));
+        r[BodyModel.L_HIP] = mul(rotZm(-r_z(r[BodyModel.PELVIS]) + hipAbL), rotXm(-hipL - sway - hinge));
+        r[BodyModel.R_HIP] = mul(rotZm(-r_z(r[BodyModel.PELVIS]) + hipAbR), rotXm(-hipR - sway - hinge));
         r[BodyModel.L_KN] = rotXm(kneeL); r[BodyModel.R_KN] = rotXm(kneeR);
-        r[BodyModel.L_AN] = rotXm(-(kneeL - hipL) * .3); r[BodyModel.R_AN] = rotXm(-(kneeR - hipR) * .3);
+        r[BodyModel.L_AN] = rotXm(-(kneeL - hipL) * .3 - .5 * smUp); r[BodyModel.R_AN] = rotXm(-(kneeR - hipR) * .3 - .5 * smUp); // up-reach: heels rise
         // ---------- right arm: damped pendulum hanging from the moving torso ----------
         double swingTarget = cadence > 0 ? personal.armSwing * Math.sin(stride) : -.25 * smTwist;
         double abdTarget = .12 + .25 * Math.max(0, -smHeadingX) + .04 * breath;
@@ -484,24 +501,29 @@ final class PoseEstimator {
         double h = .45;
         double leanSide = .7 * com[0] / h + .15 * Math.max(0, sm[1] - 1.2); // rotZ(+) bends towards -x (right), away from the raised left arm
         double leanFwd = (climbRate > .12 && cadence > 0 ? .12 : 0) - .7 * (com[2] - .01) / h * (seat > .5 ? .2 : 1) + .12 * reach * Math.max(0, hand[2]) - .05 * Math.max(0, hand[1]) * reach;
-        r[BodyModel.SPINE] = mul(mul(rotZm(leanSide - .6 * r_z(r[BodyModel.PELVIS])), rotXm(leanFwd - .018 * breath - sway)), rotYm(smTwist * .6));
-        r[BodyModel.CHEST] = mul(rotXm(-.05 * breath), rotYm(smTwist * .4));
+        r[BodyModel.SPINE] = mul(mul(rotZm(leanSide - .6 * r_z(r[BodyModel.PELVIS])), rotXm(leanFwd + .3 * smBend - .14 * smUp - .018 * breath - sway)), rotYm(smTwist * .45));
+        r[BodyModel.CHEST] = mul(rotXm(-.05 * breath + .15 * smBend - .1 * smUp - .06 * energy * Math.sin(2 * Math.PI * 1.6 * tsec)), rotYm(smTwist * .35));
+        // the IMU measures the forearm in the world: undo the coupled trunk motion so the shown hand keeps pointing where the watch is
+        double[] trunk = mul(mul(r[BodyModel.PELVIS], r[BodyModel.SPINE]), r[BodyModel.CHEST]);
+        r[BodyModel.L_SH] = mul(mul(transpose(trunk), rotYm(bodyYaw)), r[BodyModel.L_SH]);
         // ---------- head: look at the watch / the moving hand, otherwise idle glances ----------
         double idleYaw = .12 * Math.sin(2 * Math.PI * tsec / 7.3) * Math.max(0, Math.sin(2 * Math.PI * tsec / 17.0));
         double idlePitch = .04 * Math.sin(2 * Math.PI * tsec / 5.1);
         double look = smLook, att = attention * (1 - look);
-        double yaw = .32 * look + att * .55 * smHeadingX + (1 - look) * (1 - att) * idleYaw - smTwist * .5;
+        double yaw = .32 * look + att * .55 * smHeadingX + (1 - look) * (1 - att) * idleYaw - smTwist * .2;
         double pitch = .38 * look + att * .3 * Math.max(0, -hand[1]) * reach + (1 - look) * idlePitch;
         r[BodyModel.NECK] = mul(rotXm(pitch), rotYm(yaw));
         return r;
     }
+
+    static double[] transpose(double[] m) { return new double[]{m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]}; }
 
     private static double r_z(double[] m) { return Math.atan2(m[3], m[0]); }
 
     synchronized double rootOffset() {
         double bob = rootBob;
         double jump = airborne > 0 ? Math.min(.25, 4.9 * airborne * Math.max(0, .45 - airborne) + .02) : 0;
-        return -.44 * seat - .42 * smCrouch - .08 * landing + bob + jump;
+        return -.44 * seat - .42 * smCrouch - .08 * landing - .07 * smBend + .05 * smUp + bob + jump;
     }
 
     /** Posture as shown (with hysteresis). */
