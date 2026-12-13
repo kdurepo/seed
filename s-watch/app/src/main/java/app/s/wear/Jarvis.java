@@ -310,7 +310,7 @@ public final class Jarvis {
                 }
                 messages.put(reply);
                 java.util.List<java.util.concurrent.Future<JSONObject>> futures = new java.util.ArrayList<>();
-                int n = Math.min(calls.length(), 6);
+                int n = calls.length(); // every call needs a tool result, or the next request is rejected
                 for (int i = 0; i < n; i++) {
                     JSONObject fn = calls.getJSONObject(i).getJSONObject("function");
                     final String name = fn.getString("name");

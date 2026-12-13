@@ -296,6 +296,7 @@ Rules: reply in Korean, in one to three short spoken sentences without Markdown,
     <string name="memory_send">보내기</string>
     <string name="memory_listening">듣고 있어요</string>
     <string name="memory_thinking">생각 중</string>
+    <string name="memory_screen_ready">화면에 정리했어요</string>
     <string name="memory_error">자비스 오류: %1$s</string>
     <string name="memory_open_body">3D 몸 열기</string>
     <string name="memory_hint">빛을 누르면 말하고, 길게 누르면 입력해요</string>

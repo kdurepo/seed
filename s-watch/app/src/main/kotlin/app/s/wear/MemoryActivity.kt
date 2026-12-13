@@ -273,18 +273,19 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
         mood = Mood.Thinking
         step = getString(R.string.memory_thinking)
         val t = Thread {
+            val me = Thread.currentThread()
             val reply = try {
                 jarvis.ask(text) { kind, t -> runOnUiThread { step = if (kind == "tool") toolLabel(t.substringBefore(' ')) else t.take(80) } }
             } catch (e: InterruptedException) { null }
             catch (e: Exception) { if (Thread.currentThread().isInterrupted) null else getString(R.string.memory_error, e.message ?: e.toString()) }
             runOnUiThread {
-                if (askThread !== Thread.currentThread()) return@runOnUiThread
+                if (askThread !== me) return@runOnUiThread // a newer request or Stop replaced this one
                 askThread = null
                 step = ""
                 if (reply == null) { mood = Mood.Idle; return@runOnUiThread }
-                answer = reply
+                answer = reply.ifBlank { getString(R.string.memory_screen_ready) }
                 mood = Mood.Speaking
-                tts?.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "jarvis")
+                tts?.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "jarvis")
             }
         }
         askThread = t
