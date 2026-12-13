@@ -1,42 +1,256 @@
 package app.s.wear;
+
 import android.content.Context;
 import android.graphics.*;
-import android.view.*;
-import java.util.*;
+import android.view.MotionEvent;
+import android.view.View;
 
+/** Transparent HUD over the 3D body: confidence arc, layer chip, controls, assistant, and a swipeable sensor card bar. */
 final class NativeScreen extends View {
- interface Actions {void listen();void settings();void sensors();void phone();void layer();}
- final Actions actions; final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG); final RectF oval=new RectF();
- float angle=.18f,lastX,hr; float[] waveform=new float[0]; double[] field; BodyDynamics.Frame body; int layer=0; boolean linked; String region="전체"; float focusX,focusY,zoom=1; final ArrayList<float[][]> mesh=new ArrayList<>(); String message="",state=""; boolean moved,collecting; long messageAt;
- final float[][] parts={{0,.87f,0,.115f,.15f,.11f,0},{0,.69f,0,.06f,.09f,.065f,0},{0,.44f,0,.205f,.25f,.12f,0},{0,.13f,0,.14f,.19f,.10f,0},{0,-.04f,0,.17f,.14f,.12f,0},{-.25f,.43f,0,.075f,.21f,.075f,-.23f},{.25f,.43f,0,.075f,.21f,.075f,.23f},{-.34f,.08f,0,.055f,.19f,.055f,-.22f},{.34f,.08f,0,.055f,.19f,.055f,.22f},{-.39f,-.13f,0,.055f,.09f,.035f,-.15f},{.39f,-.13f,0,.055f,.09f,.035f,.15f},{-.10f,-.31f,0,.086f,.27f,.083f,-.04f},{.10f,-.31f,0,.086f,.27f,.083f,.04f},{-.13f,-.72f,0,.064f,.235f,.065f,-.04f},{.13f,-.72f,0,.064f,.235f,.065f,.04f},{-.14f,-.96f,.035f,.073f,.045f,.10f,0},{.14f,-.96f,.035f,.073f,.045f,.10f,0}};
- NativeScreen(Context c,Actions callbacks){super(c);actions=callbacks;setContentDescription("S");for(float[] a:parts)for(int i=0;i<7;i++)for(int j=0;j<10;j++){double u=i*Math.PI/7,v=j*Math.PI/5,du=Math.PI/7,dv=Math.PI/5;float[] p=vertex(a,u,v),q=vertex(a,u+du,v),r=vertex(a,u+du,v+dv),t=vertex(a,u,v+dv);mesh.add(new float[][]{p,q,r});mesh.add(new float[][]{p,r,t});}}
- void update(String s,String m){state=s;invalidate();}
- private float[] vertex(float[] a,double u,double v){float x=(float)(a[3]*Math.sin(u)*Math.cos(v)),y=(float)(a[4]*Math.cos(u)),z=(float)(a[5]*Math.sin(u)*Math.sin(v)),co=(float)Math.cos(a[6]),si=(float)Math.sin(a[6]);return new float[]{a[0]+x*co-y*si,a[1]+x*si+y*co,a[2]+z};}
- void body(BodyDynamics.Frame f){body=f;invalidate();}
- void layer(int v){layer=v;setContentDescription("S · "+new String[]{"전체 역추정과 모의","혈류 모의","전류 역추정","머리 신호 역추정, EEG 실측 아님","PINN 추정"}[v]);invalidate();}
- void linked(boolean v){linked=v;invalidate();}
- void focus(String label,float x,float y,float z){region=label;focusX=x;focusY=y;zoom=z;invalidate();}
- void flow(Canvas c,float[] a,float[] b,double q,double time,int color,float offset,float scale){if(q<0){float[] t=a;a=b;b=t;}float dx=b[0]-a[0],dy=b[1]-a[1],l=(float)Math.hypot(dx,dy);if(l<1)return;float ox=-dy/l*offset,oy=dx/l*offset;line(c,a[0]+ox,a[1]+oy,b[0]+ox,b[1]+oy,color,Math.max(1,scale*.004f+(float)Math.min(2,Math.abs(q)*4)));if(Math.abs(q)<1e-8)return;for(int k=0;k<2;k++){double phase=(time*(.35+Math.min(1,Math.abs(q)*4))+k*.5)%1;circle(c,a[0]+ox+dx*(float)phase,a[1]+oy+dy*(float)phase,Math.max(1.6f,scale*.009f),color);}}
- void field(double[] x){field=x==null?null:x.clone();invalidate();}
- void wave(double[] x){if(x.length<2)return;double lo=Arrays.stream(x).min().orElse(0),hi=Arrays.stream(x).max().orElse(0),d=Math.max(1e-9,hi-lo);waveform=new float[x.length];for(int i=0;i<x.length;i++)waveform[i]=(float)((x[i]-lo)/d-.5);invalidate();}
- private float[] rotate(float[] a,float co,float si){return new float[]{a[0]*co+a[2]*si,a[1],a[2]*co-a[0]*si};}
- private float[] project(float[] a,float cx,float cy,float scale){float k=3/(3-a[2]);return new float[]{cx+a[0]*scale*k,cy-a[1]*scale*k};}
- void heart(float h){hr=h;invalidate();}
- void collecting(boolean v){collecting=v;invalidate();}
- void circle(Canvas c,float x,float y,float r,int col){p.setShader(null);p.setColor(col);p.setStyle(Paint.Style.FILL);c.drawCircle(x,y,r,p);}
- void line(Canvas c,float x,float y,float a,float b,int col,float width){p.setShader(null);p.setColor(col);p.setStrokeWidth(width);p.setStrokeCap(Paint.Cap.ROUND);c.drawLine(x,y,a,b,p);}
- void ring(Canvas c,float x,float y,float r,int color,float width){p.setShader(null);p.setStyle(Paint.Style.STROKE);p.setColor(color);p.setStrokeWidth(width);c.drawCircle(x,y,r,p);p.setStyle(Paint.Style.FILL);}
- void button(Canvas c,float x,float y,float r,int type){circle(c,x,y,r,0xff12242a);ring(c,x,y,r,0xff36575d,1.5f);int col=0xffa9e8e0;float k=r*.45f;if(type==0){ring(c,x,y,k*.66f,col,2);for(int i=0;i<8;i++){double t=i*Math.PI/4;line(c,x+(float)Math.cos(t)*k,y+(float)Math.sin(t)*k,x+(float)Math.cos(t)*k*1.45f,y+(float)Math.sin(t)*k*1.45f,col,2);}}else if(type==1){int v=collecting?0xff67f0c5:col;float[] z={-1,0,-.50f,0,-.2f,-.8f,.15f,.8f,.45f,0,1,0};for(int i=0;i<z.length-2;i+=2)line(c,x+z[i]*k,y+z[i+1]*k,x+z[i+2]*k,y+z[i+3]*k,v,2.4f);}else{p.setColor(col);p.setStrokeWidth(2);p.setStyle(Paint.Style.STROKE);c.drawRoundRect(x-k*.62f,y-k,x+k*.62f,y+k,k*.2f,k*.2f,p);p.setStyle(Paint.Style.FILL);circle(c,x,y+k*.66f,k*.11f,col);}}
- @Override protected void onDraw(Canvas c){super.onDraw(c);float w=getWidth(),h=getHeight(),s=Math.min(w,h),cx=w/2,cy=h*.455f,scale=s*.265f; c.drawColor(0xff05090d);
- p.setShader(new RadialGradient(cx,cy,s*.46f,new int[]{0xff142c33,0xff05090d},null,Shader.TileMode.CLAMP));c.drawCircle(cx,cy,s*.47f,p);p.setShader(null);for(int i=1;i<4;i++)ring(c,cx,cy,i*s*.103f,0x1b73c9c2,1);
- float co=(float)Math.cos(angle),si=(float)Math.sin(angle);float bx0=cx,by0=cy;scale*=zoom;cx-=focusX*co*scale;cy+=focusY*scale;c.save();c.clipRect(w*.10f,h*.17f,w*.90f,h*.72f);
- ArrayList<float[][]> q=new ArrayList<>(mesh.size());for(float[][] t:mesh)q.add(new float[][]{rotate(t[0],co,si),rotate(t[1],co,si),rotate(t[2],co,si)});q.sort(Comparator.comparingDouble(t->t[0][2]+t[1][2]+t[2][2]));Path triangle=new Path();
- for(float[][] t:q){float[] a=t[0],b=t[1],d=t[2];float ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=d[0]-a[0],vy=d[1]-a[1],vz=d[2]-a[2],nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;double len=Math.sqrt(nx*nx+ny*ny+nz*nz);if(len<1e-10)continue;double light=Math.abs((nx*.35+ny*.45+nz*.75)/len);p.setColor(Color.rgb((int)(15+50*light),(int)(35+65*light),(int)(47+82*light)));float[] pa=project(a,cx,cy,scale),pb=project(b,cx,cy,scale),pd=project(d,cx,cy,scale);triangle.reset();triangle.moveTo(pa[0],pa[1]);triangle.lineTo(pb[0],pb[1]);triangle.lineTo(pd[0],pd[1]);triangle.close();c.drawPath(triangle,p);}
- if(body!=null){double time=android.os.SystemClock.uptimeMillis()/1000.0;float[][] points=new float[BodyDynamics.P.length][];for(int i=0;i<points.length;i++)points[i]=project(rotate(BodyDynamics.P[i],co,si),cx,cy,scale);if(layer==0||layer==1){for(int i=0;i<BodyDynamics.E.length;i++){int[] e=BodyDynamics.E[i];flow(c,points[e[0]],points[e[1]],body.blood[i],time,0xfff56d70,-2,scale);flow(c,points[e[1]],points[e[0]],body.blood[i+BodyDynamics.E.length],time,0xff65aafa,-2,scale);}circle(c,points[0][0],points[0][1],scale*.037f,0xfffa8785);}if(layer==3&&body.headTrace.length>1){float[] head=points[1];float rr=scale*.09f;for(int j=0;j<3;j++){float oldX=head[0]-rr,oldY=head[1]+(j-1)*rr*.35f+(float)body.headTrace[0]*rr*.25f;for(int k=1;k<body.headTrace.length;k++){float x=head[0]-rr+2*rr*k/(body.headTrace.length-1),y=head[1]+(j-1)*rr*.35f+(float)body.headTrace[k]*rr*.25f;line(c,oldX,oldY,x,y,0xffbd96ff,1.4f);oldX=x;oldY=y;}}}}if(((layer==0||layer==2)&&body!=null&&body.electric.length==10)||(layer==4&&field!=null&&field.length==10)){double[] v=layer==4?field:body.electric;float[][] pts={{-.39f,-.13f,.06f},{-.34f,.08f,.06f},{-.25f,.43f,.08f},{0,.44f,.14f},{0,.87f,.12f},{0,.13f,.12f},{0,-.04f,.13f},{-.14f,-.92f,.08f},{.14f,-.92f,.08f},{.39f,-.13f,.06f}};for(int[] e:PhysicsCore.EDGES){float[] a=project(rotate(pts[e[0]],co,si),cx,cy,scale),b=project(rotate(pts[e[1]],co,si),cx,cy,scale);flow(c,a,b,v[e[0]]-v[e[1]],android.os.SystemClock.uptimeMillis()/1000.0,0xffffd17c,2,scale);}for(int i=0;i<10;i++){float[] a=project(rotate(pts[i],co,si),cx,cy,scale);circle(c,a[0],a[1],2+(float)Math.min(4,Math.abs(v[i])*4),0xffffdba0);}}c.restore();cx=bx0;cy=by0;p.setTextAlign(Paint.Align.CENTER);p.setTextSize(s*.033f);p.setColor(0xffa4b7ca);int[] layerColors={0xff9ebbc6,0xfff56d70,0xffffd17c,0xffbd96ff,0xff74efdb};circle(c,cx,h*.185f,s*.009f,layerColors[layer]);ring(c,cx,h*.185f,s*.016f,0xff52636e,1);
- float bx=cx,by=h*.83f,r=s*.09f;ring(c,bx,by,r*1.28f,state.equals("listen")?0xff71f2cf:state.equals("think")?0xff65b9e8:state.equals("speak")?0xffefb36c:0xff29454a,2);p.setShader(new LinearGradient(bx-r,by-r,bx+r,by+r,0xffd5fff5,0xff479d95,Shader.TileMode.CLAMP));c.drawRoundRect(bx-r,by-r*.82f,bx+r,by+r*.82f,r*.59f,r*.59f,p);p.setShader(null);p.setColor(0xff10252e);c.drawRoundRect(bx-r*.78f,by-r*.52f,bx+r*.78f,by+r*.52f,r*.39f,r*.39f,p);boolean blink=(android.os.SystemClock.uptimeMillis()%4500)>4380;for(int i:new int[]{-1,1}){float ex=bx+i*r*.32f;p.setColor(0xffbdfef0);c.drawRoundRect(ex-r*.085f,by-r*(blink?.04f:.17f),ex+r*.085f,by+r*(blink?.04f:.17f),r*.08f,r*.08f,p);}
- if(!state.isEmpty()){p.setColor(0xffffe1ce);c.drawRoundRect(bx-r*.27f,by-r*.27f,bx+r*.27f,by+r*.27f,2,2,p);}p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-medium",0));p.setTextSize(s*.052f);p.setColor(0xffd5f5f0);c.drawText("S",cx,h*.115f,p);circle(c,cx+s*.055f,h*.10f,s*.009f,linked?0xff75efbd:0xff64748b);button(c,w*.23f,h*.24f,s*.055f,1);button(c,w*.77f,h*.24f,s*.055f,0);button(c,w*.22f,h*.73f,s*.058f,1);button(c,w*.78f,h*.73f,s*.058f,2);if(collecting)circle(c,cx,h*.94f,s*.007f,0xff70edc7);
- if(hr>0&&collecting){p.setTextSize(s*.035f);p.setColor(0xff91d8cd);c.drawText(Math.round(hr)+" ♥",cx,h*.71f,p);}
- if(body!=null||!state.isEmpty())postInvalidateDelayed(100);else postInvalidateDelayed(500);
- }
- @Override public boolean onTouchEvent(MotionEvent e){float x=e.getX(),y=e.getY(),w=getWidth(),h=getHeight();switch(e.getAction()){case MotionEvent.ACTION_DOWN:lastX=x;moved=false;return true;case MotionEvent.ACTION_MOVE:float dx=x-lastX;if(Math.abs(dx)>2){angle+=dx*.02f;lastX=x;moved=true;invalidate();}return true;case MotionEvent.ACTION_UP:if(!moved){if(x>w*.65f&&y<h*.36f)actions.settings();else if(x<w*.35f&&y<h*.36f)actions.layer();else if(y>h*.60f&&x<w*.35f)actions.sensors();else if(y>h*.60f&&x>w*.65f)actions.phone();else if(y>h*.65f)actions.listen();else {message="";invalidate();}}return true;}return true;}
+    interface Actions { void listen(); void settings(); void sensors(); void phone(); void layer(); void card(int layer); }
+
+    /** One sensor card: title, main value + unit, one short line, optional waveform, confidence (<0 = none), 3D layer to show. */
+    static final class Card {
+        final String key, title, value, unit, sub; String line = ""; final float[] wave; final float conf; final int color, layer;
+        Card(String key, String title, String value, String unit, String sub, double[] wave, double conf, int color, int layer) {
+            this.key = key; this.title = title; this.value = value; this.unit = unit; this.sub = sub == null ? "" : sub;
+            this.wave = norm(wave); this.conf = (float) conf; this.color = color; this.layer = layer;
+        }
+        Card say(String s) { line = s == null ? "" : s; return this; }
+        private static float[] norm(double[] x) {
+            if (x == null || x.length < 2) return null;
+            if (x.length > 120) { double[] y = new double[120]; for (int i = 0; i < 120; i++) { int a = i * x.length / 120, b = Math.max(a + 1, (i + 1) * x.length / 120); double hi = x[a], lo = x[a]; for (int k = a; k < b; k++) { hi = Math.max(hi, x[k]); lo = Math.min(lo, x[k]); } y[i] = Math.abs(hi) > Math.abs(lo) ? hi : lo; } x = y; }
+            double lo = Double.MAX_VALUE, hi = -Double.MAX_VALUE;
+            for (double v : x) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+            double d = Math.max(1e-12, hi - lo); float[] r = new float[x.length];
+            for (int i = 0; i < x.length; i++) r[i] = (float) ((x[i] - lo) / d - .5);
+            return r;
+        }
+    }
+
+    static final String[] LAYERS = {"나", "맥박", "심장", "또렷함", "AI 예측"};
+    static final int[] LAYER_COLOR = {0xff8fe3d6, 0xffff7a7a, 0xffffc067, 0xff7cf0c2, 0xffb69cff};
+
+    final Actions actions;
+    private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+    volatile float angle = 0, zoom = 1, focusX, focusY;
+    private float lastX, hr;
+    private boolean moved, collecting, linked;
+    private int layer;
+    private String region = "전체", state = "", message = "", source = "입력 없음", status = "", detail = "";
+    private long messageAt;
+    private float confidence;
+    private int legend; // Reconstruction.MODE_*
+    private float[] waveform = new float[0];
+    private volatile java.util.List<Card> cards = new java.util.ArrayList<>();
+    private String cardKey = "";
+    private float downX, downY, swipe; // horizontal card offset while dragging
+    private boolean cardDrag;
+    private volatile float mood = .7f;
+    private int pokes;
+    static final String[] HELLO = {"안녕! 나 여기 있어요", "오늘도 같이 있을게요", "간지러워요 ㅎㅎ", "손목에서 다 느껴져요", "천천히 숨 쉬어 봐요"};
+
+    NativeScreen(Context c, Actions callbacks) {
+        super(c);
+        actions = callbacks;
+        setContentDescription("S");
+        setBackgroundColor(Color.TRANSPARENT);
+    }
+
+    void update(String s, String m) { state = s; if (m != null && !m.isEmpty()) { message = m; messageAt = System.currentTimeMillis(); } else if (m != null && s.isEmpty()) message = ""; invalidate(); }
+    void body(BodyDynamics.Frame f) { invalidate(); }
+    void field(double[] x) { }
+    void layer(int v) { layer = v; setContentDescription("S · " + LAYERS[v]); invalidate(); }
+    void linked(boolean v) { linked = v; invalidate(); }
+    void focus(String label, float x, float y, float z) { region = label; focusX = x; focusY = y; zoom = z; invalidate(); }
+    void heart(float h) { hr = h; invalidate(); }
+    void collecting(boolean v) { collecting = v; invalidate(); }
+    void wave(double[] x) {
+        if (x.length < 2) return;
+        double lo = Double.MAX_VALUE, hi = -Double.MAX_VALUE;
+        for (double v : x) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+        double d = Math.max(1e-9, hi - lo);
+        waveform = new float[x.length];
+        for (int i = 0; i < x.length; i++) waveform[i] = (float) ((x[i] - lo) / d - .5);
+        invalidate();
+    }
+
+    void cards(java.util.List<Card> list) { cards = list; invalidate(); }
+    /** Character speech bubble. */
+    void say(String m) { if (m == null || m.isEmpty()) return; message = m; messageAt = System.currentTimeMillis(); invalidate(); }
+    void mood(float m) { mood = m; }
+    float mood() { return mood; }
+    boolean talking() { return state.equals("speak") || (!message.isEmpty() && System.currentTimeMillis() - messageAt < 1600); }
+
+    private int cardIndex(java.util.List<Card> list) {
+        for (int i = 0; i < list.size(); i++) if (list.get(i).key.equals(cardKey)) return i;
+        return 0;
+    }
+
+    private void flip(int dir) {
+        java.util.List<Card> list = cards; if (list.isEmpty()) return;
+        int i = Math.floorMod(cardIndex(list) + dir, list.size());
+        cardKey = list.get(i).key; performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+        actions.card(list.get(i).layer);
+        say(list.get(i).line);
+    }
+
+    private void drawCard(Canvas c, Card k, float cx, float top, float cw, float ch, float s, int alpha) {
+        RectF r = new RectF(cx - cw / 2, top, cx + cw / 2, top + ch);
+        p.setShader(null); p.setStyle(Paint.Style.FILL);
+        p.setColor((Math.min(255, alpha * 175 / 255) << 24) | 0x0e1d24); c.drawRoundRect(r, s * .045f, s * .045f, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.2f); p.setColor((alpha * 90 / 255 << 24) | (k.color & 0xffffff)); c.drawRoundRect(r, s * .045f, s * .045f, p); p.setStyle(Paint.Style.FILL);
+        int a = alpha << 24;
+        // title row
+        circle(c, r.left + s * .04f, r.top + s * .045f, s * .011f, a | (k.color & 0xffffff));
+        p.setTextAlign(Paint.Align.LEFT); p.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); p.setTextSize(s * .034f); p.setColor(a | 0xbcd6d3);
+        c.drawText(k.title, r.left + s * .065f, r.top + s * .057f, p);
+        // value
+        p.setTextAlign(Paint.Align.LEFT); p.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); p.setTextSize(s * .085f); p.setColor(a | 0xeefcf9);
+        float vx = r.left + s * .04f, vy = r.top + ch * .67f;
+        c.drawText(k.value, vx, vy, p); float vw = p.measureText(k.value);
+        p.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL)); p.setTextSize(s * .032f); p.setColor(a | 0x9fb6bf);
+        c.drawText(k.unit, vx + vw + s * .012f, vy, p);
+        if (!k.sub.isEmpty()) { p.setTextSize(s * .028f); p.setColor(a | 0x8aa6aa); c.drawText(k.sub, vx, r.bottom - s * .03f, p); }
+        // waveform on the right half
+        if (k.wave != null) {
+            float x0 = r.centerX() + s * .02f, ww = r.right - s * .04f - x0, y0 = r.top + ch * .5f, hh = ch * .32f;
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.6f); p.setColor((alpha * 220 / 255 << 24) | (k.color & 0xffffff));
+            Path path = new Path();
+            for (int i = 0; i < k.wave.length; i++) { float x = x0 + ww * i / (k.wave.length - 1), y = y0 - k.wave[i] * hh; if (i == 0) path.moveTo(x, y); else path.lineTo(x, y); }
+            c.drawPath(path, p); p.setStyle(Paint.Style.FILL);
+        } else if (k.conf >= 0) {
+            float x0 = r.centerX() + s * .02f, ww = r.right - s * .04f - x0, y0 = r.top + ch * .5f, bh = s * .014f;
+            p.setColor(a | 0x24343b); c.drawRoundRect(x0, y0 - bh / 2, x0 + ww, y0 + bh / 2, bh / 2, bh / 2, p);
+            p.setColor(a | (k.color & 0xffffff)); c.drawRoundRect(x0, y0 - bh / 2, x0 + ww * Math.max(.04f, Math.min(1, k.conf)), y0 + bh / 2, bh / 2, bh / 2, p);
+        }
+        p.setTextAlign(Paint.Align.CENTER);
+    }
+
+    /** Reconstruction summary for the HUD. */
+    void info(String source, float confidence, int legend, String status, String detail) {
+        this.source = source; this.confidence = confidence; this.legend = legend; this.status = status; this.detail = detail;
+        invalidate();
+    }
+
+    private void text(Canvas c, String s, float x, float y, float size, int color, boolean bold) {
+        p.setShader(null); p.setStyle(Paint.Style.FILL); p.setTextAlign(Paint.Align.CENTER);
+        p.setTypeface(Typeface.create(bold ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
+        p.setTextSize(size); p.setColor(color);
+        c.drawText(s, x, y, p);
+    }
+
+    private void circle(Canvas c, float x, float y, float r, int col) { p.setShader(null); p.setStyle(Paint.Style.FILL); p.setColor(col); c.drawCircle(x, y, r, p); }
+    private void ring(Canvas c, float x, float y, float r, int col, float w) { p.setShader(null); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(w); p.setColor(col); c.drawCircle(x, y, r, p); p.setStyle(Paint.Style.FILL); }
+    private void line(Canvas c, float x, float y, float a, float b, int col, float w) { p.setShader(null); p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeWidth(w); p.setColor(col); c.drawLine(x, y, a, b, p); p.setStyle(Paint.Style.FILL); }
+
+    /** Glass button with icon: 0 settings, 1 sensors(pulse), 2 phone, 3 layers. */
+    private void button(Canvas c, float x, float y, float r, int type, boolean active) {
+        circle(c, x, y, r, 0x8c0b1a20);
+        ring(c, x, y, r, active ? 0xff5fe0c0 : 0x5596c8c4, 1.4f);
+        int col = active ? 0xff7cf3d4 : 0xffcfe9e5; float k = r * .46f;
+        if (type == 0) {
+            ring(c, x, y, k * .55f, col, 2);
+            for (int i = 0; i < 8; i++) { double t = i * Math.PI / 4; line(c, x + (float) Math.cos(t) * k * .8f, y + (float) Math.sin(t) * k * .8f, x + (float) Math.cos(t) * k * 1.2f, y + (float) Math.sin(t) * k * 1.2f, col, 2); }
+        } else if (type == 1) {
+            float[] z = {-1.1f, 0, -.5f, 0, -.25f, -.8f, .15f, .8f, .45f, 0, 1.1f, 0};
+            for (int i = 0; i < z.length - 2; i += 2) line(c, x + z[i] * k, y + z[i + 1] * k, x + z[i + 2] * k, y + z[i + 3] * k, col, 2.2f);
+        } else if (type == 2) {
+            p.setColor(col); p.setStrokeWidth(2); p.setStyle(Paint.Style.STROKE);
+            c.drawRoundRect(x - k * .6f, y - k, x + k * .6f, y + k, k * .25f, k * .25f, p); p.setStyle(Paint.Style.FILL);
+            circle(c, x, y + k * .66f, k * .12f, col);
+        } else {
+            for (int i = 0; i < 3; i++) {
+                float yy = y + (i - 1) * k * .62f;
+                Path d = new Path(); d.moveTo(x - k, yy); d.lineTo(x, yy - k * .38f); d.lineTo(x + k, yy); d.lineTo(x, yy + k * .38f); d.close();
+                p.setColor(i == 0 ? LAYER_COLOR[layer] : col); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.8f); c.drawPath(d, p); p.setStyle(Paint.Style.FILL);
+            }
+        }
+    }
+
+    @Override protected void onDraw(Canvas c) {
+        super.onDraw(c);
+        float w = getWidth(), h = getHeight(), s = Math.min(w, h), cx = w / 2, cy = h / 2;
+        // confidence arc around the top edge (round watch friendly)
+        float rr = s * .465f; RectF arc = new RectF(cx - rr, cy - rr, cx + rr, cy + rr);
+        p.setShader(null); p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeWidth(s * .018f);
+        p.setColor(0x33a6d8d2); c.drawArc(arc, 215, 110, false, p);
+        p.setColor(confidence > .6f ? 0xff5fe8c0 : confidence > .3f ? 0xfff5c65f : 0xffff8a7a);
+        if (confidence > 0.005f) c.drawArc(arc, 215, 110 * Math.min(1, confidence), false, p);
+        p.setStyle(Paint.Style.FILL);
+        // layer chip with link dot
+        String chip = LAYERS[layer] + (zoom > 1.01f ? " · " + region : "");
+        p.setTextSize(s * .036f); float tw = p.measureText(chip) + s * .07f;
+        RectF r = new RectF(cx - tw / 2, h * .12f, cx + tw / 2, h * .12f + s * .058f);
+        p.setColor(0x99102027); c.drawRoundRect(r, s * .03f, s * .03f, p);
+        circle(c, r.left + s * .026f, r.centerY(), s * .009f, linked ? 0xff75efbd : LAYER_COLOR[layer]);
+        text(c, chip, cx + s * .012f, r.centerY() + s * .013f, s * .036f, 0xffe8f4f2, true);
+        // controls: layers / settings at the top, sensors / phone at the sides
+        button(c, w * .22f, h * .26f, s * .058f, 3, false);
+        button(c, w * .78f, h * .26f, s * .058f, 0, false);
+        button(c, w * .09f, h * .5f, s * .05f, 1, collecting);
+        button(c, w * .91f, h * .5f, s * .05f, 2, false);
+        // sensor card bar
+        java.util.List<Card> list = cards;
+        if (!list.isEmpty()) {
+            int i = cardIndex(list); float cw = w * .7f, ch = s * .235f, top = h * .615f;
+            if (Math.abs(swipe) > 1) {
+                int j = Math.floorMod(i + (swipe < 0 ? 1 : -1), list.size());
+                float f = Math.min(1, Math.abs(swipe) / cw);
+                drawCard(c, list.get(i), cx + swipe, top, cw, ch, s, (int) (255 * (1 - .6f * f)));
+                if (j != i) drawCard(c, list.get(j), cx + swipe + (swipe < 0 ? cw + s * .04f : -cw - s * .04f), top, cw, ch, s, (int) (255 * (.4f + .6f * f)));
+            } else drawCard(c, list.get(i), cx, top, cw, ch, s, 255);
+            int n = list.size(); float dy = top + ch + s * .025f, gap = s * .022f, x0 = cx - gap * (n - 1) / 2;
+            for (int k = 0; k < n; k++) circle(c, x0 + gap * k, dy, k == i ? s * .007f : s * .0045f, k == i ? 0xffe4fbf6 : 0x667f9a9e);
+        }
+        // assistant bubble
+        float bx = cx, by = h * .935f, br = s * .04f;
+        int stateColor = state.equals("listen") ? 0xff71f2cf : state.equals("think") ? 0xff65b9e8 : state.equals("speak") ? 0xffefb36c : 0x5546707a;
+        ring(c, bx, by, br * 1.25f, stateColor, 2);
+        circle(c, bx, by, br, 0xcc12303a);
+        p.setColor(0xffcff7ee); c.drawRoundRect(bx - br * .2f, by - br * .55f, bx + br * .2f, by + br * .12f, br * .2f, br * .2f, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(br * .1f); c.drawArc(new RectF(bx - br * .36f, by - br * .4f, bx + br * .36f, by + br * .3f), 20, 140, false, p); p.setStyle(Paint.Style.FILL);
+        line(c, bx, by + br * .3f, bx, by + br * .5f, 0xffcff7ee, br * .1f);
+        // character speech bubble (points up at the character)
+        if (!message.isEmpty() && System.currentTimeMillis() - messageAt < 4000) {
+            p.setTextSize(s * .036f); p.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            String m = message.length() > 22 ? message.substring(0, 21) + "…" : message;
+            float mw = Math.min(w * .74f, p.measureText(m) + s * .07f), my = h * .55f, mh = s * .06f;
+            RectF mr = new RectF(cx - mw / 2, my, cx + mw / 2, my + mh);
+            p.setColor(0xf2f4fffc); c.drawRoundRect(mr, mh / 2, mh / 2, p);
+            Path tail = new Path(); tail.moveTo(cx - s * .02f, my + 1); tail.lineTo(cx + s * .005f, my - s * .025f); tail.lineTo(cx + s * .02f, my + 1); tail.close(); c.drawPath(tail, p);
+            text(c, m, cx, mr.centerY() + s * .013f, s * .036f, 0xff12303a, true);
+        }
+        postInvalidateDelayed(state.isEmpty() ? 300 : 100);
+    }
+
+    @Override public boolean onTouchEvent(MotionEvent e) {
+        float x = e.getX(), y = e.getY(), w = getWidth(), h = getHeight();
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN: lastX = downX = x; downY = y; moved = false; cardDrag = y > h * .6f && y < h * .87f && !cards.isEmpty(); swipe = 0; return true;
+            case MotionEvent.ACTION_MOVE:
+                if (cardDrag) { swipe = x - downX; if (Math.abs(swipe) > 6) moved = true; invalidate(); return true; }
+                float dx = x - lastX;
+                if (Math.abs(dx) > 2) { angle += dx * .012f; lastX = x; moved = true; }
+                return true;
+            case MotionEvent.ACTION_CANCEL: swipe = 0; cardDrag = false; invalidate(); return true;
+            case MotionEvent.ACTION_UP:
+                if (cardDrag) {
+                    float d = x - downX; swipe = 0; cardDrag = false;
+                    if (Math.abs(d) > w * .12f) flip(d < 0 ? 1 : -1);
+                    else if (!moved) flip(1); // tap = next card
+                    invalidate(); return true;
+                }
+                if (!moved) {
+                    if (x > w * .65f && y < h * .36f) actions.settings();
+                    else if (x < w * .35f && y < h * .36f) actions.layer();
+                    else if (x < w * .18f && Math.abs(y - h * .5f) < h * .1f) actions.sensors();
+                    else if (x > w * .82f && Math.abs(y - h * .5f) < h * .1f) actions.phone();
+                    else if (y > h * .87f) actions.listen();
+                    else { if (zoom > 1.01f) { zoom = 1; focusX = 0; focusY = 0; region = "전체"; } else say(HELLO[pokes++ % HELLO.length]); invalidate(); }
+                }
+                return true;
+        }
+        return true;
+    }
 }

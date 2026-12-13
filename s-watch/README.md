@@ -4,3 +4,71 @@ The existing APK uses the local bundled UI and HTTPS /v1 model endpoint. Both de
 Samsung Health Sensor SDK 1.4.1: obtain the licensed AAR from https://developer.samsung.com/health/sensor/overview.html and put it in app/libs/samsung-health-sensor-api.aar in your private Codespace (do not commit or redistribute). Build with Gradle 8.9, JDK 17, Android SDK 35: gradle assembleDebug. Before building, unpack assets.json using the Python step from the Actions workflow. Use Samsung developer mode only for developer testing; partner approval and package/signature registration are needed before distribution. See https://developer.samsung.com/health/sensor/process.html. Official SDK wrapper enumerates supported trackers, starts only selected tracker on explicit consent, records raw fields where available, and reports SDK errors. Hardware verification still required. No actual SDK binary included in public source.
 
 Mini-apps are safe text/metric views, not unrestricted generated software. Agent batch uses bounded SAT in one runtime, not distributed computing. Real EMG, full-body current/flow, and physiological accuracy are not established by wrist readings or PINN graph residual. SDK samples are sent to configured model only as approved summary. PINN currently uses normalized imported pairs; no clinical interpretation. Full Hermes, arbitrary phone automation, P2P routing, MPC/MCP orchestration, reward token and release signing remain out of scope for this build.
+
+
+## 1.8 — Kirchhoff whole-body reconstruction and solid 3D body
+
+The launcher screen now renders a lit, skinned **solid 3D body** (OpenGL ES 2.0, ~8k vertices, capsule/ellipsoid anatomy) instead of line drawings. Reconstructed fields are painted on the skin per vertex and fade to neutral grey where the posterior confidence is low.
+
+Pipeline (`Reconstruction.java`):
+
+1. **KCL virtual sensors** (`KirchhoffNetwork.java`). The body is a volume-conductor network (tissue conductance σA/L per segment). The watch ECG is the lead `v(left wrist) − v(right finger)`. A cardiac current dipole is estimated with a Bayesian Tikhonov inverse, `p̂ = (AᵀA/σₙ² + P⁻¹)⁻¹Aᵀy/σₙ²`, `A = M (L + 11ᵀ/n)⁻¹ D`. Every node potential is a virtual sensor with a posterior standard deviation; Kirchhoff's current law holds to ~1e‑15 at every node. A Poiseuille (r⁴) KCL flow network plus pulse-wave delays (PWV prior 7 m/s) turns the wrist PPG into virtual pulse sensors at all arterial nodes.
+2. **Kirchhoff–Helmholtz surface reconstruction** (`KirchhoffHelmholtz.java`). Fields obey `(∇² − κ²)u = 0` in source-free tissue (κ = 0 for ECG potentials, κ = 2 m⁻¹ for the pulse map). Equivalent sources outside the skin (and around the heart) are solved by Tikhonov regularisation; the Gaussian posterior gives a confidence value for every surface vertex.
+3. **Kirchhoff–Helmholtz integral** `u(x) = ∮[G ∂u/∂n − u ∂G/∂n] dS` pushes the reconstructed skin data back to interior probes (brain centre, liver, abdomen). The result is compared with the direct equivalent-source value as a consistency check (about 2% in tests). On a sphere the integral reproduces the exact field to within 1%.
+4. **Whole-body pose** (`PoseEstimator.java`). Wrist gravity → forearm elevation → Gauss–Newton Tikhonov IK for shoulder/elbow; cadence/phase from acceleration autocorrelation drive a gait prior for legs and the right arm.
+
+What the data can and cannot determine (shown in the app, not hidden): one ECG lead observes one projection of the dipole (~30% of its prior variance), so the left arm/right hand are well constrained and the legs/torso mostly come from the prior. The pulse map shows relative timing and amplitude, not absolute pressure or flow. A single wrist IMU cannot see arm heading, torso lean or resting leg posture. Those parts get low confidence values.
+
+Layers (top-left button or voice `body_view`): whole-body, pulse field, ECG potential field, confidence map, PINN. Settings → *합성 데모 입력* feeds clearly labelled synthetic ECG/PPG so the pipeline can be seen without the Samsung SDK.
+
+### Whole-body motion and continual personal learning (1.8, update)
+
+- Pose uses accelerometer, gyroscope and the game rotation vector. The left arm follows the full 3D forearm direction (4-angle Tikhonov IK). The rest of the body responds by mechanics and learned priors: the torso counter-leans to keep the centre of mass over the feet (Dempster masses), breathing moves the chest/shoulders, the head turns to the watch when it is raised, walking/running drives legs, pelvis twist and the right arm, and a posture model blends standing/sitting.
+- `PersonalModel` learns continuously on the device from every raw sample (RLS AR(4) predictor per channel), plus Bayesian updates of pulse-wave velocity from ECG→PPG pulse arrival time, ECG noise, arm-swing amplitude, posture (self-labelled logistic regression), torso heading and respiration. The state is saved in app storage and restored on start.
+- Confidence rises only where learning reduces real uncertainty (e.g. PWV timing error in the pulse map, gait amplitude, arm heading). The pre-ejection period and the two unobserved ECG dipole directions put a floor on it; the app shows that instead of letting confidence run to 100%.
+
+### Body PINN (1.8.2)
+
+`BodyPINN` is a physics-informed network u_θ(x,y,z) (MLP 3‑24‑24‑1) trained continually on the watch with Adam. Its loss combines the KCL virtual sensors (weighted by posterior precision), the Laplace residual in source-free tissue (heart region excluded) and the insulated-skin Neumann condition ∂u/∂n = 0. That last condition is physics the equivalent-source fit does not impose. The PINN field is fused with the Kirchhoff–Helmholtz field by precision weighting in information form, so an untrained PINN adds nothing. Its quality comes from its own data and physics residuals. Weights persist with the personal model. Layer 5 shows the PINN field alone; the whole-body layer shows the fused field.
+
+### Whole-body movement detection from the wrist (2.3)
+
+`PoseEstimator` now detects movements of the whole body, not just the arm, from the wrist IMU:
+
+- **Vertical motion.** The specific force is rotated into the gravity-aligned frame with the game rotation vector, a_up = (R(q)a)_z − |g|. If there is no rotation vector, a slow gravity direction is used instead. It is integrated twice. A zero-velocity update (|a| ≈ g with no rotation ⇒ v = 0) removes drift. The height reference is re-zeroed while the arm is raised, because arm moves change wrist height too.
+- **Sit-down, stand-up and crouch.** A drop or rise of more than 0.22 m within 2 s, with the forearm hanging and the body at rest again afterwards, is read as sitting down or standing up. These events also self-label the posture model. The squat depth follows the wrist height.
+- **Jump.** Free fall (|a| < 3.5 m/s²) followed by an impact. The character tucks its legs in the air and absorbs the landing.
+- **Turning.** ω·ĝ, the gyro projected on the vertical, integrated while the arm hangs still (or while walking), turns the whole body. The heading slowly returns to face the viewer.
+- **Walking.** Recognised from the last 3.5 s, so detection now takes about 3 s instead of about 7. Pelvis bob, roll and rotation follow the stride.
+
+### Whole-body motion that you can see (2.1)
+
+On the watch only the measured left arm moved visibly. The other joints moved by 0.01–0.03 rad, the legs were hidden behind the card bar, an undecided posture classifier rendered a half squat, and the pose refreshed only 2–3 times per second. Now:
+
+- measured: the left arm IK runs at up to 20 Hz and is smoothed every frame
+- coupled to the arm: the torso twists and leans with a reach (plus COM moment balance), the head follows the moving hand or looks at the watch, and the right arm is a damped pendulum driven by the torso
+- prior (not measured): breathing at the learned rate, postural sway, weight shifts between the legs, idle glances
+- posture uses hysteresis, so P(sit) near 0.5 shows standing, not a half squat
+- the camera frames the whole body above the card bar
+
+### Character (2.0)
+
+The 3D body is now a character: an enlarged head with procedurally painted hair, eyes that blink, blush, and a mouth that smiles or moves while it talks. The head is enlarged only in the vertex shader; the physics mesh stays anatomical. Technical labels are replaced by plain words (나, 심장, 맥박, 숨, 또렷함, AI 예측). Each card has a short line the character says when you flip to it, and tapping the character makes it greet you. The bottom button is a microphone.
+
+### Sensor card bar (1.9)
+
+The HUD keeps only the confidence arc, the layer chip with its colour bar, and the controls. Status and debug lines are gone. Below the body, a card bar shows one sensor at a time: whole-body reconstruction, ECG (with dataset QRS axis), PPG (with pulse-wave velocity), virtual sensors, posture, respiration, PINN, personal learning, and then every live raw channel. Swipe left or right, or tap, to flip cards. Each reconstruction card also switches the 3D body to its layer. The sensors and phone buttons moved to the left and right edges.
+
+### Dataset-learned heart-vector prior (1.8.3)
+
+The directions of the cardiac dipole that the single watch lead cannot see used to come from a fixed textbook axis. They now come from a conditional Gaussian model trained on public data: PhysioNet PTB Diagnostic ECG Database (549 records, 290 patients, measured Frank VCG, ODC-BY 1.0) blended with PTB-XL (21,789 records, VCG from the Kors matrix, CC BY 4.0). Given the averaged lead-I beat from the watch, it predicts the full 3-D heart-vector loop and its posterior SD, and its QRS-peak covariance becomes the prior shape of the KCL inverse (`VcgPrior`, `res/raw/vcg_model.json`).
+
+Held-out validation on 60 PTB patients never used in training, against their measured Frank VCG:
+
+| | QRS axis error | relative RMSE | corr x / y / z |
+|---|---|---|---|
+| textbook prior (before) | 37.2° | 0.78 | 0.92 / 0.35 / 0.02 |
+| dataset model, all patients | 24.8° | 0.69 | 0.91 / 0.48 / 0.69 |
+| dataset model, healthy controls | 17.9° | 0.53 | 0.96 / 0.67 / 0.84 |
+
+The front-back (z) component is still the weakest: lead I carries little of it, so its confidence stays lower in the 3D view.

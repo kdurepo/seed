@@ -1,0 +1,235 @@
+package app.s.wear;
+
+import android.content.Context;
+import android.opengl.GLES20;
+import android.opengl.GLSurfaceView;
+import android.opengl.Matrix;
+
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.FloatBuffer;
+import java.nio.ShortBuffer;
+
+import javax.microedition.khronos.egl.EGLConfig;
+import javax.microedition.khronos.opengles.GL10;
+
+/** Solid, lit, skinned 3D body (OpenGL ES 2.0). Field and confidence are painted on the skin per vertex. */
+final class BodyGLView extends GLSurfaceView implements GLSurfaceView.Renderer {
+    private static final String BODY_VS =
+            "uniform mat4 uVP; uniform mat4 uBones[22];\n" +
+            "attribute vec3 aPos; attribute vec3 aNor; attribute float aBone; attribute vec2 aData;\n" +
+            "varying vec3 vN; varying vec3 vW; varying vec2 vD; varying vec3 vR; varying float vB;\n" +
+            "void main(){ mat4 m = uBones[int(aBone + 0.5)]; vec3 p = aPos;\n" +
+            // character proportions: enlarged head (render only; the physics mesh stays anatomical)
+            " if (abs(aBone - 3.0) < 0.5) { float k = 0.5 * smoothstep(1.57, 1.62, p.y); p = vec3(p.x * (1.0 + k), 1.665 + (p.y - 1.665) * (1.0 + k) + 0.1 * k, 0.012 + (p.z - 0.012) * (1.0 + k)); }\n" +
+            " vec4 w = m * vec4(p, 1.0);\n" +
+            " vW = w.xyz; vN = (m * vec4(aNor, 0.0)).xyz; vD = aData; vR = aPos; vB = aBone; gl_Position = uVP * w; }\n";
+    private static final String BODY_FS =
+            "precision mediump float;\n" +
+            "uniform vec3 uEye; uniform float uMode; uniform float uBlink; uniform float uSmile; uniform float uTalk;\n" +
+            "varying vec3 vN; varying vec3 vW; varying vec2 vD; varying vec3 vR; varying float vB;\n" +
+            // character face and hair, painted procedurally on the head in rest-pose coordinates
+            "vec3 face(vec3 col){ if (abs(vB - 3.0) > 0.5) return col;\n" +
+            " vec3 q = (vR - vec3(0.0, 1.665, 0.012)) / vec3(0.088, 0.112, 0.10); if (q.y < -0.75) return col;\n" +
+            " float fr = 0.30 + 0.10 * cos(q.x * 9.0) * step(0.3, q.z) - 0.25 * max(0.0, -q.z);\n" +
+            " float hair = smoothstep(fr - 0.03, fr + 0.03, q.y);\n" +
+            " hair = max(hair, smoothstep(0.05, -0.15, q.z) * smoothstep(-0.62, -0.5, q.y));\n" +
+            " if (q.y > -0.35) hair = max(hair, smoothstep(0.82, 0.9, abs(q.x)));\n" +
+            " col = mix(col, vec3(0.33, 0.74, 0.72), hair);\n" +
+            " if (q.z > 0.4 && hair < 0.5) {\n" +
+            "  vec2 e = vec2(abs(q.x) - 0.34, q.y); float h = 0.19 * (1.0 - uBlink) + 0.025;\n" +
+            "  col = mix(col, vec3(0.09, 0.11, 0.18), smoothstep(1.08, 0.92, length(e / vec2(0.12, h))));\n" +
+            "  float hl = length((e + vec2(0.035, -0.06)) / vec2(0.04, 0.05 * (1.0 - uBlink) + 0.001));\n" +
+            "  col = mix(col, vec3(1.0), smoothstep(1.2, 0.8, hl) * (1.0 - uBlink));\n" +
+            "  col = mix(col, vec3(1.0, 0.58, 0.62), 0.5 * smoothstep(1.0, 0.2, length(vec2((abs(q.x) - 0.5) / 0.13, (q.y + 0.24) / 0.07))));\n" +
+            "  if (uTalk > 0.05) col = mix(col, vec3(0.35, 0.12, 0.16), smoothstep(1.08, 0.92, length(vec2(q.x / 0.1, (q.y + 0.36) / (0.025 + 0.07 * uTalk)))));\n" +
+            "  else if (abs(q.x) < 0.17) { float yc = -0.38 + uSmile * 0.16 * (q.x / 0.17) * (q.x / 0.17); col = mix(col, vec3(0.30, 0.14, 0.18), smoothstep(0.028, 0.012, abs(q.y - yc))); }\n" +
+            " }\n" +
+            " return col; }\n" +
+            "vec3 diverging(float x){ vec3 mid = vec3(0.90,0.93,0.95); return x < 0.0 ? mix(mid, vec3(0.15,0.45,1.0), clamp(-x,0.0,1.0)) : mix(mid, vec3(1.0,0.40,0.22), clamp(x,0.0,1.0)); }\n" +
+            "vec3 pulse(float x){ float t = clamp(x*0.5+0.5, 0.0, 1.0); return mix(vec3(0.35,0.08,0.16), vec3(1.0,0.33,0.33), t) + vec3(0.40,0.32,0.18)*pow(t,4.0); }\n" +
+            "vec3 confmap(float c){ return mix(mix(vec3(0.33,0.34,0.42), vec3(0.98,0.78,0.30), clamp(c*2.0,0.0,1.0)), vec3(0.20,0.92,0.72), clamp(c*2.0-1.0,0.0,1.0)); }\n" +
+            "void main(){\n" +
+            " vec3 N = normalize(vN); vec3 V = normalize(uEye - vW); if (dot(N,V) < 0.0) N = -N;\n" +
+            " vec3 base = vec3(0.86,0.85,0.90); vec3 fc = base; float amt = 0.0;\n" +
+            " if (uMode > 0.5 && uMode < 1.5) { fc = diverging(vD.x * 1.4); amt = vD.y; }\n" +
+            " else if (uMode > 1.5 && uMode < 2.5) { fc = pulse(vD.x); amt = vD.y; }\n" +
+            " else if (uMode > 2.5) { fc = confmap(vD.x); amt = 1.0; }\n" +
+            " vec3 albedo = face(mix(base, fc, clamp(amt,0.0,1.0) * 0.95));\n" +
+            " vec3 L1 = normalize(vec3(-0.45,0.80,0.60)); vec3 L2 = normalize(vec3(0.70,0.15,-0.45));\n" +
+            " float wrap = max((dot(N,L1) + 0.30) / 1.30, 0.0); float back = max(dot(N,L2),0.0) * 0.30;\n" +
+            " vec3 amb = mix(vec3(0.07,0.08,0.10), vec3(0.26,0.30,0.34), N.y*0.5+0.5);\n" +
+            " vec3 H = normalize(L1 + V); float spec = pow(max(dot(N,H),0.0), 40.0) * 0.20;\n" +
+            " float rim = pow(1.0 - max(dot(N,V),0.0), 3.0);\n" +
+            " vec3 col = albedo * (amb + 0.78*wrap + back) + vec3(spec) + rim * vec3(0.30,0.80,0.90) * 0.40;\n" +
+            " gl_FragColor = vec4(col, 1.0); }\n";
+    private static final String BG_VS = "attribute vec2 aPos; varying vec2 vP; void main(){ vP = aPos; gl_Position = vec4(aPos, 0.999, 1.0); }\n";
+    private static final String BG_FS = "precision mediump float; uniform vec2 uAspect; varying vec2 vP;\n" +
+            "void main(){ vec2 p = vP * uAspect; float r = length(p - vec2(0.0, 0.05));\n" +
+            " vec3 c = mix(vec3(0.085,0.17,0.20), vec3(0.018,0.030,0.042), smoothstep(0.0, 1.05, r));\n" +
+            " float ring = smoothstep(0.004, 0.0, abs(r - 0.62)) * 0.07 + smoothstep(0.004, 0.0, abs(r - 0.82)) * 0.05;\n" +
+            " gl_FragColor = vec4(c + vec3(0.45,0.85,0.80) * ring, 1.0); }\n";
+    private static final String SH_VS = "uniform mat4 uVP; attribute vec2 aPos; varying vec2 vP; void main(){ vP = aPos; gl_Position = uVP * vec4(aPos.x * 0.55, 0.002, aPos.y * 0.40, 1.0); }\n";
+    private static final String SH_FS = "precision mediump float; varying vec2 vP; void main(){ float r = length(vP); gl_FragColor = vec4(0.0, 0.0, 0.0, 0.55 * (1.0 - smoothstep(0.2, 1.0, r))); }\n";
+
+    private final NativeScreen hud;
+    private volatile Reconstruction recon;
+    volatile int layer;
+    private int body, bg, shadow, vbo, dataVbo, ibo, quad, indexCount, uploaded = -1;
+    private final float[] proj = new float[16], view = new float[16], vp = new float[16], bones = new float[BodyModel.JOINTS * 16];
+    private float aspect = 1;
+    private float[] field, conf;
+    private FloatBuffer data;
+    private final Runnable tick = new Runnable() { public void run() { requestRender(); postDelayed(this, 33); } };
+
+    BodyGLView(Context c, NativeScreen hud) {
+        super(c);
+        this.hud = hud;
+        setEGLContextClientVersion(2);
+        setEGLConfigChooser(8, 8, 8, 8, 16, 0);
+        setPreserveEGLContextOnPause(true);
+        setRenderer(this);
+        setRenderMode(RENDERMODE_WHEN_DIRTY);
+    }
+
+    void setReconstruction(Reconstruction r) { recon = r; }
+
+    void start() { removeCallbacks(tick); post(tick); }
+    void stop() { removeCallbacks(tick); }
+
+    @Override public void onSurfaceCreated(GL10 unused, EGLConfig config) {
+        body = program(BODY_VS, BODY_FS);
+        bg = program(BG_VS, BG_FS);
+        shadow = program(SH_VS, SH_FS);
+        int[] b = new int[4];
+        GLES20.glGenBuffers(4, b, 0);
+        vbo = b[0]; dataVbo = b[1]; ibo = b[2]; quad = b[3];
+        FloatBuffer q = floats(new float[]{-1, -1, 1, -1, -1, 1, 1, 1});
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, quad);
+        GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, 32, q, GLES20.GL_STATIC_DRAW);
+        uploaded = -1;
+    }
+
+    private void upload(BodyMesh mesh) {
+        int n = mesh.vertices;
+        float[] inter = new float[n * 7];
+        for (int v = 0; v < n; v++) {
+            for (int c = 0; c < 3; c++) { inter[v * 7 + c] = mesh.position[v * 3 + c]; inter[v * 7 + 3 + c] = mesh.normal[v * 3 + c]; }
+            inter[v * 7 + 6] = mesh.bone[v];
+        }
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vbo);
+        GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, inter.length * 4, floats(inter), GLES20.GL_STATIC_DRAW);
+        field = new float[n]; conf = new float[n];
+        data = ByteBuffer.allocateDirect(n * 8).order(ByteOrder.nativeOrder()).asFloatBuffer();
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, dataVbo);
+        GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, n * 8, data, GLES20.GL_DYNAMIC_DRAW);
+        ShortBuffer ib = ByteBuffer.allocateDirect(mesh.index.length * 2).order(ByteOrder.nativeOrder()).asShortBuffer();
+        ib.put(mesh.index).position(0);
+        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, ibo);
+        GLES20.glBufferData(GLES20.GL_ELEMENT_ARRAY_BUFFER, mesh.index.length * 2, ib, GLES20.GL_STATIC_DRAW);
+        indexCount = mesh.index.length;
+        uploaded = n;
+    }
+
+    @Override public void onSurfaceChanged(GL10 unused, int w, int h) {
+        GLES20.glViewport(0, 0, w, h);
+        aspect = w / (float) Math.max(1, h);
+        Matrix.perspectiveM(proj, 0, 28, aspect, .5f, 30);
+    }
+
+    @Override public void onDrawFrame(GL10 unused) {
+        GLES20.glClearColor(.02f, .03f, .04f, 1);
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
+        // background
+        GLES20.glDisable(GLES20.GL_DEPTH_TEST);
+        GLES20.glUseProgram(bg);
+        GLES20.glUniform2f(GLES20.glGetUniformLocation(bg, "uAspect"), aspect >= 1 ? aspect : 1, aspect >= 1 ? 1 : 1 / aspect);
+        drawQuad(bg);
+        Reconstruction r = recon;
+        if (r == null) return;
+        if (uploaded != r.nv) upload(r.mesh);
+        // camera
+        float zoom = hud.zoom, angle = hud.angle;
+        float tx = hud.focusX * .64f, ty = .64f + hud.focusY * .90f + .26f * Math.min(1, Math.max(0, hud.zoom - 1)); // frame the whole body above the card bar
+        float dist = 7.7f / Math.max(.6f, zoom);
+        float el = .10f;
+        float ex = tx + dist * (float) (Math.sin(angle) * Math.cos(el)), ey = ty + dist * (float) Math.sin(el), ez = dist * (float) (Math.cos(angle) * Math.cos(el));
+        Matrix.setLookAtM(view, 0, ex, ey, ez, tx, ty, 0, 0, 1, 0);
+        Matrix.multiplyMM(vp, 0, proj, 0, view, 0);
+        long now = System.currentTimeMillis();
+        PoseEstimator.skin(r.pose.rotations(now), r.pose.rootOffset(), bones);
+        int mode = r.frame(now, layer, field, conf);
+        data.position(0);
+        for (int v = 0; v < field.length; v++) { data.put(field[v]); data.put(conf[v]); }
+        data.position(0);
+        // ground shadow
+        GLES20.glEnable(GLES20.GL_BLEND);
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA);
+        GLES20.glUseProgram(shadow);
+        GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(shadow, "uVP"), 1, false, vp, 0);
+        drawQuad(shadow);
+        GLES20.glDisable(GLES20.GL_BLEND);
+        // body
+        GLES20.glEnable(GLES20.GL_DEPTH_TEST);
+        GLES20.glDepthFunc(GLES20.GL_LEQUAL);
+        GLES20.glDisable(GLES20.GL_CULL_FACE);
+        GLES20.glUseProgram(body);
+        GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(body, "uVP"), 1, false, vp, 0);
+        GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(body, "uBones"), BodyModel.JOINTS, false, bones, 0);
+        GLES20.glUniform3f(GLES20.glGetUniformLocation(body, "uEye"), ex, ey, ez);
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(body, "uMode"), mode);
+        long up = android.os.SystemClock.uptimeMillis(); long ph = up % 4300;
+        float blink = ph < 140 ? (float) Math.sin(Math.PI * ph / 140.0) : 0;
+        float talk = hud.talking() ? (float) (.5 + .5 * Math.sin(up / 70.0)) * (float) (.6 + .4 * Math.sin(up / 173.0)) : 0;
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(body, "uBlink"), blink);
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(body, "uSmile"), hud.mood());
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(body, "uTalk"), talk);
+        int aPos = GLES20.glGetAttribLocation(body, "aPos"), aNor = GLES20.glGetAttribLocation(body, "aNor"), aBone = GLES20.glGetAttribLocation(body, "aBone"), aData = GLES20.glGetAttribLocation(body, "aData");
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vbo);
+        GLES20.glEnableVertexAttribArray(aPos); GLES20.glVertexAttribPointer(aPos, 3, GLES20.GL_FLOAT, false, 28, 0);
+        GLES20.glEnableVertexAttribArray(aNor); GLES20.glVertexAttribPointer(aNor, 3, GLES20.GL_FLOAT, false, 28, 12);
+        GLES20.glEnableVertexAttribArray(aBone); GLES20.glVertexAttribPointer(aBone, 1, GLES20.GL_FLOAT, false, 28, 24);
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, dataVbo);
+        GLES20.glBufferSubData(GLES20.GL_ARRAY_BUFFER, 0, field.length * 8, data);
+        GLES20.glEnableVertexAttribArray(aData); GLES20.glVertexAttribPointer(aData, 2, GLES20.GL_FLOAT, false, 8, 0);
+        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, ibo);
+        GLES20.glDrawElements(GLES20.GL_TRIANGLES, indexCount, GLES20.GL_UNSIGNED_SHORT, 0);
+        GLES20.glDisableVertexAttribArray(aPos); GLES20.glDisableVertexAttribArray(aNor); GLES20.glDisableVertexAttribArray(aBone); GLES20.glDisableVertexAttribArray(aData);
+    }
+
+    private void drawQuad(int prog) {
+        int a = GLES20.glGetAttribLocation(prog, "aPos");
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, quad);
+        GLES20.glEnableVertexAttribArray(a);
+        GLES20.glVertexAttribPointer(a, 2, GLES20.GL_FLOAT, false, 8, 0);
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
+        GLES20.glDisableVertexAttribArray(a);
+    }
+
+    private static FloatBuffer floats(float[] f) {
+        FloatBuffer b = ByteBuffer.allocateDirect(f.length * 4).order(ByteOrder.nativeOrder()).asFloatBuffer();
+        b.put(f).position(0);
+        return b;
+    }
+
+    private static int shader(int type, String src) {
+        int s = GLES20.glCreateShader(type);
+        GLES20.glShaderSource(s, src);
+        GLES20.glCompileShader(s);
+        int[] ok = new int[1];
+        GLES20.glGetShaderiv(s, GLES20.GL_COMPILE_STATUS, ok, 0);
+        if (ok[0] == 0) throw new RuntimeException("shader: " + GLES20.glGetShaderInfoLog(s));
+        return s;
+    }
+
+    private static int program(String vs, String fs) {
+        int p = GLES20.glCreateProgram();
+        GLES20.glAttachShader(p, shader(GLES20.GL_VERTEX_SHADER, vs));
+        GLES20.glAttachShader(p, shader(GLES20.GL_FRAGMENT_SHADER, fs));
+        GLES20.glLinkProgram(p);
+        int[] ok = new int[1];
+        GLES20.glGetProgramiv(p, GLES20.GL_LINK_STATUS, ok, 0);
+        if (ok[0] == 0) throw new RuntimeException("link: " + GLES20.glGetProgramInfoLog(p));
+        return p;
+    }
+}
