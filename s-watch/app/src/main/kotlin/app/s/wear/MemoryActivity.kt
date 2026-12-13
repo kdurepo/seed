@@ -94,6 +94,8 @@ enum class Mood { Idle, Listening, Thinking, Speaking }
 const val A2UI_VERSION = "v0.9"
 /** Fraction of the screen radius where content starts fading towards the round rim. */
 const val RIM_FADE_START = 0.82f
+/** How often a finished answer checks whether the voice has stopped. */
+const val SPEAK_CHECK_MS = 700L
 
 /** Material type scale shrunk for a 1.3-inch round screen. */
 private val watchType = androidx.compose.material3.Typography().let { t ->
@@ -333,7 +335,10 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
                 step = ""
                 if (reply == null) { mood = Mood.Idle; return@runOnUiThread }
                 answer = reply.ifBlank { getString(R.string.memory_screen_ready) }
-                if (textMode) mood = Mood.Idle else { mood = Mood.Speaking; speakDone(answer, final = true) }
+                if (textMode) mood = Mood.Idle else {
+                    mood = Mood.Speaking
+                    speakDone(answer, final = true)
+                }
             }
         }
         askThread = t
@@ -421,6 +426,14 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
             surface = Hud.Panel, onSurface = Hud.Text, surfaceVariant = Hud.Panel, onSurfaceVariant = Hud.Dim, surfaceContainer = Hud.Panel,
             surfaceContainerHigh = Hud.Panel, surfaceContainerHighest = Hud.PanelHi, outline = Hud.Cyan.copy(alpha = .4f)), typography = watchType) {
             val surfaces by processor.activeSurfaces.collectAsState()
+            // Speaking ends when the request is finished and the voice is silent. Sentences spoken while the answer was
+            // still streaming can finish before the request does, leaving no utterance whose onDone would end it.
+            androidx.compose.runtime.LaunchedEffect(mood) {
+                while (mood == Mood.Speaking) {
+                    kotlinx.coroutines.delay(SPEAK_CHECK_MS)
+                    if (askThread == null && tts?.isSpeaking != true) mood = Mood.Idle
+                }
+            }
             Box(Modifier.fillMaxSize().background(Hud.Navy)) {
                 HudBackdrop(mood == Mood.Thinking || mood == Mood.Listening, Modifier.fillMaxSize())
                 // the plan of a new request takes the screen until the first words of the answer arrive, even over the last screen
