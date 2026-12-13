@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>S 허브</title>
+<style>
+:root{--side:#0a1117;--side2:#111c24;--bg:#0e151b;--bg2:#141e26;--line:#1f2c35;--fg:#e8f1f0;--dim:#8799a1;--teal:#8fe3d6;--teal2:#2b8f80;--amber:#ffc067;--red:#ff7a7a;--green:#72e6be;--violet:#b69cff;--r:12px}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,"Segoe UI","Noto Sans KR",sans-serif;overflow:hidden}
+button,input,textarea,select{font:inherit;color:inherit}
+#shell{display:grid;grid-template-columns:264px 1fr;height:100%}
+aside{background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.ws{padding:16px 16px 12px;border-bottom:1px solid var(--line)}
+.ws .t{font-weight:800;font-size:16px;display:flex;align-items:center;gap:8px}
+.logo{width:26px;height:26px;border-radius:8px;background:linear-gradient(135deg,var(--teal),var(--violet));display:grid;place-items:center;color:#061a18;font-weight:900;font-size:14px}
+.ws .s{font-size:12px;color:var(--dim);margin-top:6px;display:flex;align-items:center;gap:6px}
+.nav{flex:1;overflow-y:auto;padding:8px 8px 16px}
+.sec{font-size:11px;font-weight:700;color:var(--dim);letter-spacing:.06em;padding:14px 10px 4px;display:flex;justify-content:space-between}
+.item{display:flex;align-items:center;gap:9px;padding:6px 10px;border-radius:8px;cursor:pointer;color:#c3d0d3;white-space:nowrap;overflow:hidden}
+.item:hover{background:var(--side2)}
+.item.sel{background:#16302d;color:#fff}
+.item .h{width:18px;text-align:center;color:var(--dim);flex:none}
+.item .n{flex:1;overflow:hidden;text-overflow:ellipsis}
+.item .badge{font-size:10.5px;background:var(--side2);color:var(--dim);border-radius:99px;padding:0 7px}
+.av{width:20px;height:20px;border-radius:6px;display:grid;place-items:center;font-size:11px;flex:none;position:relative}
+.av.big{width:36px;height:36px;border-radius:9px;font-size:17px}
+.k-jarvis{background:linear-gradient(135deg,#1d4f48,#2d2550);color:var(--teal)}
+.k-pc{background:#241d3d;color:var(--violet)}
+.k-phone{background:#3a2c12;color:var(--amber)}
+.k-watch{background:#12303a;color:#8fd0ff}
+.k-user{background:#24323a;color:#d9e4e6}
+.k-system{background:#1a2329;color:var(--dim)}
+.st{position:absolute;right:-3px;bottom:-3px;width:9px;height:9px;border-radius:50%;border:2px solid var(--side);background:#4a5a62}
+.st.on{background:var(--green)}.st.busy{background:var(--amber)}.st.pending{background:var(--violet)}.st.blocked{background:var(--red)}
+.dot{width:8px;height:8px;border-radius:50%;background:#4a5a62;display:inline-block;flex:none}
+.dot.on{background:var(--green)}.dot.pending{background:var(--violet)}.dot.off{background:#4a5a62}.dot.busy{background:var(--amber)}
+main{display:flex;flex-direction:column;min-width:0;min-height:0}
+header{height:56px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;padding:0 18px;flex:none}
+header .title{font-weight:800;font-size:15.5px}
+header .topic{color:var(--dim);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+#menu{display:none;background:none;border:0;font-size:20px;cursor:pointer;padding:4px}
+.hbtn{background:var(--bg2);border:1px solid var(--line);border-radius:8px;padding:5px 11px;font-size:12.5px;cursor:pointer}
+.hbtn.warn{color:var(--red);border-color:#4a2222}
+#approvals{flex:none}
+.appr{margin:10px 18px 0;border:1px solid #5a4614;background:#1f1a0e;border-radius:var(--r);padding:10px 12px;display:flex;gap:12px;align-items:center}
+.appr code{display:block;font:12.5px ui-monospace,Menlo,Consolas,monospace;color:#ffe2a8;white-space:pre-wrap;word-break:break-all;margin-top:3px}
+.appr .grow{flex:1;min-width:0}
+.btn{border:0;border-radius:8px;padding:7px 13px;font-weight:700;font-size:12.5px;cursor:pointer;background:var(--bg2)}
+.btn.pri{background:var(--teal);color:#06211e}
+.btn.no{background:#3a1d1d;color:var(--red)}
+#msgs{flex:1;overflow-y:auto;padding:14px 0 8px}
+.msg{display:flex;gap:11px;padding:6px 18px}
+.msg:hover{background:#121b22}
+.msg.cont{padding-top:1px}
+.msg.cont .av{visibility:hidden;height:0}
+.msg .body{min-width:0;flex:1}
+.msg .who{font-weight:700;font-size:14px;display:flex;align-items:baseline;gap:7px}
+.tag{font-size:9.5px;font-weight:800;background:#23323a;color:#a9bcc1;border-radius:4px;padding:1px 5px;letter-spacing:.04em}
+.time{font-size:11px;color:var(--dim);font-weight:400}
+.text{white-space:pre-wrap;word-break:break-word;color:#dbe6e7}
+.msg.system .text{color:var(--dim);font-size:13px}
+.taskc{margin-top:6px;border:1px solid var(--line);border-left:3px solid var(--teal2);background:var(--bg2);border-radius:10px;padding:9px 12px;max-width:640px}
+.taskc.done{border-left-color:var(--green)}.taskc.error{border-left-color:var(--red)}.taskc.running{border-left-color:var(--amber)}.taskc.stopped{border-left-color:var(--dim)}
+.taskc .hd{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--dim)}
+.pill{font-size:10.5px;font-weight:800;border-radius:99px;padding:1px 8px;background:#26343c}
+.pill.running{background:#3b2d10;color:var(--amber)}.pill.done{background:#12342a;color:var(--green)}.pill.error{background:#3a1717;color:var(--red)}
+.steps{margin-top:6px;display:flex;flex-direction:column;gap:3px}
+.stp{font:12px/1.45 ui-monospace,Menlo,Consolas,monospace;color:#b6c6ca;display:flex;gap:7px;word-break:break-all}
+.stp .k{flex:none;width:16px;text-align:center}
+.stp.tool{color:#cbbcff}.stp.done{color:var(--green)}.stp.error{color:var(--red)}
+.spin{display:inline-block;width:10px;height:10px;border:2px solid var(--amber);border-right-color:transparent;border-radius:50%;animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.day{display:flex;align-items:center;gap:10px;color:var(--dim);font-size:11.5px;padding:10px 18px}
+.day::before,.day::after{content:"";flex:1;height:1px;background:var(--line)}
+.empty{color:var(--dim);text-align:center;padding:60px 20px;line-height:1.8}
+.empty .e{font-size:34px}
+#composer{flex:none;margin:6px 18px 16px;border:1px solid #2a3a44;border-radius:14px;background:var(--bg2);display:flex;align-items:flex-end;gap:6px;padding:6px 6px 6px 12px}
+#composer:focus-within{border-color:var(--teal2)}
+#input{flex:1;background:none;border:0;outline:0;resize:none;max-height:140px;padding:7px 0;min-height:22px}
+.cbtn{width:36px;height:36px;border-radius:10px;border:0;display:grid;place-items:center;cursor:pointer;background:none;font-size:17px;flex:none}
+.cbtn.send{background:var(--teal);color:#06211e;font-weight:900}
+.cbtn.mic.on{background:#3a1d1d;animation:pl 1s infinite}
+@keyframes pl{50%{box-shadow:0 0 0 6px #ff7a7a33}}
+.hint{font-size:11.5px;color:var(--dim);padding:0 20px 10px;margin-top:-10px}
+#modal{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:20}
+#modal.show{display:flex}
+.panel{width:min(560px,94vw);max-height:88vh;overflow-y:auto;background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:20px 22px}
+.panel h2{font-size:17px;margin-bottom:4px}
+.panel h3{font-size:12px;color:var(--dim);letter-spacing:.06em;margin:18px 0 6px}
+.panel label{display:block;font-size:12.5px;color:#b7c6c9;margin-top:8px}
+.panel input,.panel textarea,.panel select{width:100%;background:var(--bg2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-top:3px;outline:0}
+.panel textarea{font:12.5px ui-monospace,Menlo,Consolas,monospace;min-height:110px}
+.panel .note{font-size:12px;color:var(--dim);margin-top:6px;line-height:1.55}
+.panel .row{display:flex;gap:8px;justify-content:flex-end;margin-top:18px}
+.code{font:700 22px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.08em;color:var(--teal);background:var(--bg2);border-radius:10px;padding:10px;text-align:center;margin-top:6px}
+.sw{display:flex;align-items:center;justify-content:space-between;background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:8px;cursor:pointer}
+.tg{width:40px;height:22px;border-radius:99px;background:#26343c;position:relative}
+.tg::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#9fb3b8;transition:.2s}
+.tg.on{background:var(--teal2)}.tg.on::after{left:21px;background:var(--teal)}
+.cards{padding:6px 18px;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.cards .taskc{max-width:none;margin:0}
+#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#1b2a31;border:1px solid var(--teal2);padding:9px 16px;border-radius:10px;font-size:13px;opacity:0;transition:.25s;pointer-events:none;z-index:30}
+#toast.show{opacity:1}
+#scrim{display:none}
+@media (max-width:760px){
+ #shell{grid-template-columns:1fr}
+ aside{position:fixed;left:0;top:0;bottom:0;width:82vw;max-width:310px;z-index:10;transform:translateX(-100%);transition:.22s}
+ aside.open{transform:none}
+ #scrim.open{display:block;position:fixed;inset:0;background:#0008;z-index:9}
+ #menu{display:block}
+ header{padding:0 10px}
+ .msg{padding:6px 12px}
+ #composer{margin:6px 10px 12px}
+ .hint{display:none}
+}
+</style>
+</head>
+<body>
+<div id="shell">
+ <aside id="side">
+  <div class="ws"><div class="t"><span class="logo">S</span><span id="wsName">S 허브</span></div><div class="s" id="masterLine"></div></div>
+  <nav class="nav" id="nav"></nav>
+ </aside>
+ <main>
+  <header><button id="menu" onclick="toggleSide()">☰</button><div class="title" id="title"></div><div class="topic" id="topic"></div><span id="hact"></span></header>
+  <div id="approvals"></div>
+  <div id="msgs"></div>
+  <div id="composer"><textarea id="input" rows="1" placeholder=""></textarea><button class="cbtn mic" id="mic" title="말하기" onclick="mic()">🎙</button><button class="cbtn send" title="보내기" onclick="send()">↑</button></div>
+  <div class="hint" id="hint"></div>
+ </main>
+</div>
+<div id="scrim" onclick="toggleSide(false)"></div>
+<div id="modal"><div class="panel" id="panel"></div></div>
+<div id="toast"></div>
+<script>
+/* ---------- transport: Android bridge (phone) or local HTTP (PC) ---------- */
+const Q=new URLSearchParams(location.search);
+const DEMO=Q.get('demo');
+const T=window.SNode?{
+  kind:'phone',
+  state:()=>Promise.resolve(JSON.parse(SNode.state())),
+  say:(ch,text)=>SNode.say(ch,text),
+  stop:()=>SNode.stop(),
+  listen:()=>SNode.listen(),
+  speak:t=>SNode.speak(t),
+  setLlm:(b,m,k)=>Promise.resolve(SNode.setLlm(b,m,k)),
+  rename:n=>SNode.rename(n),
+  gateway:on=>SNode.gateway(on),
+  newCode:()=>SNode.newCode(),
+  decide:(id,y)=>SNode.decide(id,y),
+  hello:()=>SNode.hello(),
+  config:()=>Promise.resolve('')
+}:DEMO?null:{
+  kind:'pc',
+  state:()=>fetch('/api/state').then(r=>r.json()),
+  post:(p,b)=>fetch('/api/'+p,{method:'POST',headers:{'Content-Type':'application/json','X-S-Token':window.TOKEN||''},body:JSON.stringify(b||{})}).then(r=>r.text()),
+  say(ch,text){return this.post('say',{ch,text})},
+  stop(){return this.post('stop')},
+  listen(){webSpeech()},
+  speak(t){try{const u=new SpeechSynthesisUtterance(t);u.lang='ko-KR';speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}},
+  setLlm(b,m,k){return this.post('llm',{base:b,model:m,key:k})},
+  rename(n){return this.post('config',{name:n})},
+  decide(id,y){return this.post('decide',{id,yes:y})},
+  hello(){return this.post('hello')},
+  saveConfig(c){return this.post('config',c)},
+  config(){return fetch('/api/config').then(r=>r.json())}
+};
+let S={self:{},master:{nodes:[],tasks:[]},msgs:[]},ch='jarvis',speakNext=false,lastSpoken='';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const KI={pc:'💻',phone:'📱',watch:'⌚',jarvis:'✦',user:'🙂',system:'S'};
+const STATUS={approved:'워치 마스터와 연결됨',pending:'워치에서 승인 대기 중',blocked:'워치에서 차단됨',offline:'워치를 찾는 중'};
+function nodes(){return (S.master&&S.master.nodes)||[]}
+function tasks(){return (S.master&&S.master.tasks)||[]}
+function stOf(n){return n.status==='pending'?'pending':n.status==='blocked'?'blocked':n.busy?'busy':n.online?'on':''}
+function update(s){
+  const prev=S;S=s;
+  // speak Jarvis replies that answer something said by voice here
+  if(speakNext){const m=(S.msgs||[]).filter(m=>m.ch===ch&&(m.role==='bot'||m.role==='node')).pop();if(m&&m.id!==lastSpoken&&!(prev.msgs||[]).some(x=>x.id===m.id)){lastSpoken=m.id;speakNext=false;T&&T.speak(m.text)}}
+  render();
+}
+window.nodeUpdate=update;
+/* ---------- render ---------- */
+function render(){
+  const self=S.self||{};
+  $('#wsName').textContent=self.name?self.name:'S 허브';
+  $('#masterLine').innerHTML=`<span class="dot ${self.status==='approved'?'on':self.status==='pending'?'pending':'off'}"></span>${esc(STATUS[self.status]||'')}`;
+  let h=`<div class="sec">채널</div>`;
+  h+=item('jarvis',`<span class="av k-jarvis">✦</span>`,'자비스','');
+  const run=tasks().filter(t=>t.state==='running').length;
+  h+=item('tasks',`<span class="h">#</span>`,'작업 보드',run?`<span class="badge">${run}</span>`:'');
+  h+=`<div class="sec">노드 · 봇</div>`;
+  for(const n of nodes()){h+=item('node:'+n.id,`<span class="av k-${n.kind}">${KI[n.kind]||'◆'}<span class="st ${stOf(n)}"></span></span>`,esc(n.name)+(n.id===self.id?' <span class="time">(이 기기)</span>':''),n.busy?'<span class="spin"></span>':'')}
+  if(!nodes().length&&self.id)h+=item('node:'+self.id,`<span class="av k-${self.kind}">${KI[self.kind]}</span>`,esc(self.name)+' <span class="time">(이 기기)</span>','');
+  if(S.mcp){h+=`<div class="sec">MCP 연결</div>`;for(const m of S.mcp)h+=`<div class="item" onclick="settings()"><span class="h"><span class="dot ${m.status==='ready'?'on':m.status==='error'?'pending':'off'}"></span></span><span class="n">${esc(m.name)}</span><span class="badge">${m.tools||0}</span></div>`;if(!S.mcp.length)h+=`<div class="item" onclick="settings()"><span class="h">+</span><span class="n" style="color:var(--dim)">MCP 서버 추가</span></div>`}
+  if(S.gateway){h+=`<div class="sec">PC 연결</div><div class="item" onclick="settings()"><span class="h"><span class="dot ${S.gateway.on?'on':'off'}"></span></span><span class="n">${S.gateway.on?'PC 연결 받는 중':'꺼짐'}</span><span class="badge">${(S.gateway.clients||[]).length}</span></div>`}
+  h+=`<div class="sec">설정</div><div class="item" onclick="settings()"><span class="h">⚙</span><span class="n">이 기기 설정</span></div>`;
+  $('#nav').innerHTML=h;
+  renderMain();
+}
+function item(id,icon,name,right){return `<div class="item ${ch===id?'sel':''}" onclick="go('${id}')">${icon}<span class="n">${name}</span>${right}</div>`}
+function go(id){ch=id;toggleSide(false);render();$('#input').focus()}
+function chNode(){return ch.startsWith('node:')?nodes().find(n=>'node:'+n.id===ch)||(S.self.id&&'node:'+S.self.id===ch?S.self:null):null}
+function renderMain(){
+  const n=chNode();
+  let title,topic,act='';
+  if(ch==='jarvis'){title='✦ 자비스';topic='워치 마스터의 에이전트 · 말하면 알맞은 노드에 맡겨요'}
+  else if(ch==='tasks'){title='# 작업 보드';topic='모든 노드의 작업'}
+  else if(n){title=(KI[n.kind]||'')+' '+n.name;topic=n.kind==='pc'?`코딩 에이전트 · ${n.workspace||'작업 폴더'}${n.mcp&&n.mcp.length?' · MCP '+n.mcp.join(', '):''}`:n.kind==='phone'?'폰 제어 에이전트':'노드';if(n.busy)act=`<button class="hbtn warn" onclick="stopNode()">■ 중지</button>`}
+  $('#title').textContent=title||'';$('#topic').textContent=topic||'';$('#hact').innerHTML=act;
+  $('#input').placeholder=ch==='jarvis'?'자비스에게 말하기…':n?`${n.name}에 작업 보내기…`:'메시지';
+  $('#hint').innerHTML=ch==='jarvis'?'예) “PC에서 seed 테스트 돌려줘”, “폰 손전등 켜줘”, “7시 알람” · <b>/중지</b> <b>/노드</b>':n&&n.kind==='pc'?'예) “README에 설치 방법 추가하고 커밋해줘”, “빌드 오류 고쳐줘”':'';
+  $('#composer').style.display=ch==='tasks'?'none':'';
+  // approvals (PC shell commands waiting for a yes)
+  $('#approvals').innerHTML=(S.approvals||[]).map(a=>`<div class="appr"><div class="grow"><b>⚠ ${esc(a.title||'명령 실행 승인')}</b><code>${esc(a.detail)}</code></div><button class="btn pri" onclick="decide('${a.id}',true)">허용</button><button class="btn no" onclick="decide('${a.id}',false)">거절</button></div>`).join('');
+  const box=$('#msgs');const stick=box.scrollTop+box.clientHeight>=box.scrollHeight-40;
+  if(ch==='tasks'){const ts=tasks();box.innerHTML=ts.length?`<div class="cards">${ts.map(t=>taskCard(t,true)).join('')}</div>`:`<div class="empty"><div class="e">🗂</div>아직 작업이 없어요</div>`;return}
+  const ms=(S.msgs||[]).filter(m=>m.ch===ch);
+  if(!ms.length){box.innerHTML=`<div class="empty"><div class="e">${ch==='jarvis'?'✦':KI[(n||{}).kind]||'◆'}</div>${ch==='jarvis'?'자비스에게 무엇이든 말해 보세요.<br>워치가 폰·PC 중 알맞은 노드에 일을 맡겨요.':'이 노드에 보낸 작업과 결과가 여기에 쌓여요.'}</div>`;return}
+  let h='',prev=null,pd='';
+  for(const m of ms){
+    const d=new Date(m.ts||Date.now());const ds=d.toLocaleDateString('ko-KR',{month:'long',day:'numeric',weekday:'short'});
+    if(ds!==pd){h+=`<div class="day">${ds}</div>`;pd=ds;prev=null}
+    const cont=prev&&prev.who===m.who&&prev.role===m.role&&(m.ts-prev.ts)<180000&&!m.task;
+    const kind=m.role==='bot'?'jarvis':m.role==='system'?'system':m.role==='node'?(nodes().find(x=>x.name===m.who)||{}).kind||'pc':(m.who==='워치'?'watch':(nodes().find(x=>x.name===m.who)||{}).kind||'user');
+    const tag=m.role==='bot'||m.role==='node'?'<span class="tag">BOT</span>':m.role==='system'?'<span class="tag">시스템</span>':'';
+    const t=m.task&&m.role==='user'?tasks().find(x=>x.id===m.task):null;
+    h+=`<div class="msg ${m.role} ${cont?'cont':''}"><span class="av big k-${kind}">${KI[kind]||'◆'}</span><div class="body">${cont?'':`<div class="who">${esc(m.who)} ${tag}<span class="time">${d.toLocaleTimeString('ko-KR',{hour:'numeric',minute:'2-digit'})}</span></div>`}<div class="text">${esc(m.text)}</div>${t?taskCard(t):''}</div></div>`;
+    prev=m;
+  }
+  box.innerHTML=h;if(stick)box.scrollTop=box.scrollHeight;
+}
+function taskCard(t,showNode){
+  const label={running:'진행 중',done:'완료',error:'오류',stopped:'중지됨',unknown:'알 수 없음'}[t.state]||t.state;
+  const icon={tool:'⚙',step:'›',start:'▶',done:'✓',error:'✕',stopped:'■',ask:'?'};
+  const steps=(t.steps||[]).filter(s=>s.kind!=='start').slice(-6);
+  return `<div class="taskc ${t.state}"><div class="hd">${t.state==='running'?'<span class="spin"></span>':''}<span class="pill ${t.state}">${label}</span>${showNode?`<b style="color:var(--fg)">${esc(t.nodeName)}</b>`:''}<span>${showNode?esc(t.text).slice(0,60):'작업 '+esc(t.id).slice(-5)}</span></div>${steps.length?`<div class="steps">${steps.map(s=>`<div class="stp ${s.kind}"><span class="k">${icon[s.kind]||'›'}</span><span>${esc(s.text).slice(0,300)}</span></div>`).join('')}</div>`:''}</div>`;
+}
+/* ---------- actions ---------- */
+const input=$('#input');
+input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}});
+input.addEventListener('input',()=>{input.style.height='auto';input.style.height=Math.min(140,input.scrollHeight)+'px'});
+function send(text,voice){
+  text=(text==null?input.value:text).trim();if(!text)return;input.value='';input.style.height='auto';
+  if(text==='/중지'||text==='/stop'){stopNode();return}
+  if(text==='/노드'||text==='/nodes'){go('tasks');return}
+  if(text==='/설정'||text==='/settings'){settings();return}
+  if(ch==='tasks')ch='jarvis';
+  speakNext=!!voice;
+  if(!T){demoSay(text);return}
+  T.say(ch,text);
+}
+function stopNode(){const n=chNode();if(!T)return;if(n&&n.id!==S.self.id)T.say('jarvis',`${n.name} 작업 중지해줘`);else T.stop();toast('중지 요청을 보냈어요')}
+function decide(id,y){T&&T.decide(id,y)}
+let micOn=false;
+function mic(){if(!T){toast('미리보기에서는 음성이 꺼져 있어요');return}micOn=true;$('#mic').classList.add('on');T.listen()}
+window.nodeListening=on=>$('#mic').classList.toggle('on',on);
+window.nodeVoice=(text,err)=>{$('#mic').classList.remove('on');if(err){toast(err);return}if(text)send(text,true)};
+function webSpeech(){
+  const R=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!R){toast('이 브라우저는 음성 인식을 지원하지 않아요 (Chrome/Edge 권장)');$('#mic').classList.remove('on');return}
+  const r=new R();r.lang='ko-KR';r.interimResults=false;
+  r.onresult=e=>window.nodeVoice(e.results[0][0].transcript,null);
+  r.onerror=e=>window.nodeVoice(null,'음성 인식: '+e.error);
+  r.onend=()=>$('#mic').classList.remove('on');
+  r.start();
+}
+function toggleSide(force){const o=force==null?!$('#side').classList.contains('open'):force;$('#side').classList.toggle('open',o);$('#scrim').classList.toggle('open',o)}
+let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),3000)}
+/* ---------- settings ---------- */
+async function settings(){
+  toggleSide(false);
+  const self=S.self||{};const cfg=T&&T.kind==='pc'?await T.config():{};
+  let h=`<h2>⚙ ${esc(self.name||'이 기기')} 설정</h2><div class="note">이 기기는 <b>${self.kind==='pc'?'PC':'폰'} 노드</b>예요. 승인·차단과 작업 지시는 워치(마스터)가 해요. 상태: ${esc(STATUS[self.status]||'')}</div>`;
+  h+=`<h3>이름</h3><input id="cName" value="${esc(self.name||'')}">`;
+  h+=`<h3>AI 모델</h3><div class="note">${self.llm==='shared'?'✓ 워치에서 공유한 AI 설정을 쓰고 있어요.':'워치 기기 관리에서 “워치 AI 설정 공유”를 켜면 자동으로 채워져요. 직접 넣어도 돼요.'}</div><label>서버 주소 (…/v1)</label><input id="cBase" value="${esc(self.base||'')}" placeholder="https://api.example.com/v1"><label>모델 ID</label><input id="cModel" value="${esc(self.model||'')}"><label>API 키</label><input id="cKey" type="password" placeholder="${self.llm==='local'?'저장됨 · 바꿀 때만 입력':''}">`;
+  if(S.gateway){const g=S.gateway;h+=`<h3>PC 연결</h3><div class="sw" onclick="T.gateway(${!g.on});closeModal()"><span>PC가 이 폰을 통해 워치에 연결하도록 허용</span><span class="tg ${g.on?'on':''}"></span></div>${g.on?`<div class="note">PC 앱 설정에 아래 주소와 코드를 넣으세요. 같은 Wi-Fi여야 해요.</div><div class="code">${esc(g.addr)}</div><div class="code">${esc(g.code)}</div><div class="note">연결된 PC: ${(g.clients||[]).map(c=>esc(c.name)).join(', ')||'없음'} · <a href="#" onclick="T.newCode();closeModal();return false" style="color:var(--teal)">새 코드 만들기</a></div>`:''}`}
+  if(T&&T.kind==='pc'){
+    h+=`<h3>폰 연결 (게이트웨이)</h3><label>폰 주소</label><input id="cPhone" value="${esc(cfg.phone||'')}" placeholder="192.168.0.12:47800"><label>연결 코드</label><input id="cCode" value="${esc(cfg.code||'')}" placeholder="XXXX-XXXX-XXXX">`;
+    h+=`<h3>작업 폴더 (코딩 에이전트)</h3><input id="cWs" value="${esc(cfg.workspace||'')}"><label>명령 실행 정책</label><select id="cShell"><option value="ask">매번 이 PC에서 승인</option><option value="auto">자동 실행 (작업 폴더 안)</option><option value="deny">명령 실행 안 함</option></select>`;
+    h+=`<h3>MCP 서버</h3><div class="note">Claude Desktop과 같은 형식이에요. command는 이 PC에서 실행되고, url은 원격 MCP(HTTP)예요.</div><textarea id="cMcp">${esc(JSON.stringify(cfg.mcpServers||{},null,2))}</textarea>`;
+  }
+  h+=`<div class="row"><button class="btn" onclick="closeModal()">닫기</button><button class="btn pri" onclick="saveSettings()">저장</button></div>`;
+  $('#panel').innerHTML=h;$('#modal').classList.add('show');
+  if($('#cShell'))$('#cShell').value=cfg.shell||'ask';
+}
+function closeModal(){$('#modal').classList.remove('show')}
+$('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal()});
+async function saveSettings(){
+  if(!T){closeModal();return}
+  const name=$('#cName').value.trim();
+  if(T.kind==='pc'){let mcp;try{mcp=JSON.parse($('#cMcp').value||'{}')}catch(e){toast('MCP JSON 형식 오류');return}
+    const r=await T.saveConfig({name,phone:$('#cPhone').value.trim(),code:$('#cCode').value.trim(),workspace:$('#cWs').value.trim(),shell:$('#cShell').value,mcpServers:mcp});if(r){toast(r);return}}
+  else if(name&&name!==S.self.name)T.rename(name);
+  const b=$('#cBase').value.trim(),m=$('#cModel').value.trim(),k=$('#cKey').value;
+  if(b!==(S.self.base||'')||m!==(S.self.model||'')||k){const e=await T.setLlm(b,m,k);if(e){toast(e);return}}
+  closeModal();toast('저장했어요');
+}
+/* ---------- start ---------- */
+if(T){T.state().then(update);if(T.kind==='pc'){const es=new EventSource('/api/events');es.onmessage=e=>update(JSON.parse(e.data))}}
+else demo();
+function demo(){
+  const now=Date.now(),m=(i,ch,role,who,text,task,ago)=>({id:'d'+i,ch,role,who,text,task,ts:now-ago*60000});
+  const pc=DEMO==='pc';
+  S={self:pc?{id:'pc-7f3a',name:'작업실 PC',kind:'pc',status:'approved',llm:'shared',base:'https://api.example.com/v1',model:'agent-large'}:{id:'phone-21c0',name:'갤럭시 S25',kind:'phone',status:'approved',llm:'shared'},
+   master:{nodes:[
+    {id:'pc-7f3a',name:'작업실 PC',kind:'pc',status:'approved',online:true,busy:true,workspace:'C:/dev/seed',mcp:['github','filesystem']},
+    {id:'phone-21c0',name:'갤럭시 S25',kind:'phone',status:'approved',online:true,battery:82},
+    {id:'pc-91bd',name:'노트북',kind:'pc',status:'pending',online:true}],
+   tasks:[
+    {id:'t3',node:'pc-7f3a',nodeName:'작업실 PC',text:'seed 레포 테스트 돌리고 실패하는 거 고쳐줘',state:'running',steps:[{kind:'tool',text:'run_shell  gradle :hubcore:test'},{kind:'step',text:'HubCoreTest 통과, :app 테스트에서 PersonalModelTest 1건 실패'},{kind:'tool',text:'read_file  app/src/test/java/app/s/wear/PersonalModelTest.java'},{kind:'tool',text:'edit_file  PersonalModel.java  (+3 −1)'},{kind:'tool',text:'run_shell  gradle :app:testDebugUnitTest'}]},
+    {id:'t2',node:'phone-21c0',nodeName:'갤럭시 S25',text:'내일 7시 알람 맞춰줘',state:'done',steps:[{kind:'tool',text:'set_alarm {"time":"07:00"}'},{kind:'done',text:'오전 7:00 알람을 맞췄어요.'}],result:'오전 7:00 알람을 맞췄어요.'},
+    {id:'t1',node:'pc-7f3a',nodeName:'작업실 PC',text:'github 이슈 중에 라벨 bug 인 거 요약',state:'done',steps:[{kind:'tool',text:'mcp_github__list_issues {"labels":["bug"]}'},{kind:'done',text:'열린 bug 이슈 3개: 워치 재연결, 알림 중복, 빌드 경고'}],result:'열린 bug 이슈 3개'}]},
+   msgs:[
+    m(1,'jarvis','system','S','노트북 노드가 연결을 요청했어요. 워치의 기기 관리에서 승인해 주세요.',null,52),
+    m(2,'jarvis','user','워치','내일 아침 7시에 알람 맞춰주고 PC에서 seed 테스트 돌려서 실패하면 고쳐줘',null,9),
+    m(3,'jarvis','bot','자비스','폰에 오전 7시 알람을 맞췄고, 작업실 PC에 테스트와 수정 작업을 보냈어요. 끝나면 알려 드릴게요.',null,9),
+    m(4,'node:phone-21c0','user','워치','내일 7시 알람 맞춰줘','t2',9),
+    m(5,'node:phone-21c0','node','갤럭시 S25','오전 7:00 알람을 맞췄어요.','t2',9),
+    m(6,'node:pc-7f3a','user','자비스','github 이슈 중에 라벨 bug 인 거 요약','t1',40),
+    m(7,'node:pc-7f3a','node','작업실 PC','열린 bug 이슈는 3개예요. 워치 재연결이 끊기는 문제, 알림이 두 번 뜨는 문제, 빌드 경고 정리.','t1',39),
+    m(8,'node:pc-7f3a','user','워치','seed 레포 테스트 돌리고 실패하는 거 고쳐줘','t3',8),
+    m(9,'jarvis','user','갤럭시 S25','PC 지금 뭐 하고 있어?',null,2),
+    m(10,'jarvis','bot','자비스','작업실 PC가 PersonalModelTest 실패 원인을 고친 뒤 테스트를 다시 돌리고 있어요.',null,2)],
+   approvals:pc?[{id:'a1',title:'자비스 작업이 명령 실행을 요청했어요',detail:'gradle :app:testDebugUnitTest   (C:/dev/seed/s-watch)'}]:[],
+   mcp:pc?[{name:'github',status:'ready',tools:26},{name:'filesystem',status:'ready',tools:11}]:null,
+   gateway:pc?null:{on:true,addr:'192.168.0.12:47800',code:'K7QM-3XPA-W9RD',clients:[{id:'pc-7f3a',name:'작업실 PC'}]}};
+  ch=Q.get('ch')||'jarvis';render();
+  if(Q.get('settings'))settings();
+  if(Q.get('drawer'))toggleSide(true);
+}
+function demoSay(text){S.msgs.push({id:'x'+Date.now(),ch,role:'user',who:S.self.name,text,ts:Date.now()});render()}
+</script>
+</body>
+</html>

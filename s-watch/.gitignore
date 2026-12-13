@@ -9,3 +9,6 @@ private-output/
 app/libs/*.zip
 app/src/main/assets/
 samsung-health-sensor-sdk*.zip
+build/
+*/build/
+*.keystore.pass

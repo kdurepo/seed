@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>S · 기기</title>
+<style>
+:root{--bg:#05080b;--card:#0f171c;--card2:#152129;--line:#20303a;--fg:#e9f3f1;--dim:#8aa0a6;--teal:#8fe3d6;--amber:#ffc067;--red:#ff7a7a;--green:#72e6be;--violet:#b69cff}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Noto Sans KR",sans-serif;height:100%;overflow:hidden}
+#app{position:absolute;inset:0;overflow-y:auto;padding:13% 11% 22%;scrollbar-width:none}
+#app::-webkit-scrollbar{display:none}
+h1{font-size:17px;font-weight:700;text-align:center;letter-spacing:.02em}
+.sub{font-size:11.5px;color:var(--dim);text-align:center;margin-top:3px}
+.chip{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;padding:3px 9px;border-radius:99px;background:var(--card2);color:var(--dim)}
+.chip.on{color:var(--green)}
+.dot{width:7px;height:7px;border-radius:50%;background:#475861;flex:none}
+.dot.on{background:var(--green);box-shadow:0 0 6px var(--green)}
+.dot.busy{background:var(--amber);box-shadow:0 0 6px var(--amber);animation:pulse 1s infinite}
+.dot.pending{background:var(--violet)}
+.dot.blocked{background:var(--red)}
+@keyframes pulse{50%{opacity:.35}}
+.row{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:10px 12px;margin-top:8px}
+.row:active{background:var(--card2)}
+.ico{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;font-size:17px;flex:none;background:#123;color:var(--teal)}
+.ico.pc{background:#1d1830;color:var(--violet)}
+.ico.phone{background:#2a2112;color:var(--amber)}
+.ico.j{background:linear-gradient(135deg,#123a36,#1d1830);color:var(--teal)}
+.grow{flex:1;min-width:0}
+.name{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta{font-size:11px;color:var(--dim);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.btns{display:flex;gap:6px;margin-top:8px}
+button{font:inherit;border:0;border-radius:99px;padding:9px 12px;font-size:12.5px;font-weight:600;background:var(--card2);color:var(--fg);flex:1}
+button:active{filter:brightness(1.3)}
+button.pri{background:var(--teal);color:#062320}
+button.warn{background:#3a1717;color:var(--red)}
+button.ok{background:#12342a;color:var(--green)}
+.big{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:13px;margin-top:12px;font-size:14px;border-radius:22px}
+.sec{font-size:10.5px;color:var(--dim);letter-spacing:.08em;margin:14px 4px 0;text-transform:uppercase}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+.tool{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:9px 6px;text-align:center;font-size:11.5px}
+.tool b{display:block;font-size:18px;margin-bottom:2px;font-weight:400}
+.step{font-size:11px;color:var(--dim);padding:4px 0 4px 10px;border-left:2px solid var(--line);margin-left:6px;word-break:break-all}
+.step.tool{border-color:var(--violet);color:#cbbcff;background:none;border-radius:0;text-align:left;border-top:0;border-right:0;border-bottom:0}
+.step.done{border-color:var(--green);color:var(--fg)}
+.step.error{border-color:var(--red);color:var(--red)}
+.task{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px 12px;margin-top:8px}
+.task .t{font-size:12.5px;font-weight:600}
+.empty{font-size:12px;color:var(--dim);text-align:center;margin-top:18px;line-height:1.6}
+.toggle{display:flex;align-items:center;justify-content:space-between;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px 12px;margin-top:8px;font-size:12.5px}
+.sw{width:38px;height:22px;border-radius:99px;background:#26343c;position:relative;flex:none}
+.sw::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#9fb3b8;transition:.2s}
+.sw.on{background:#1f6a5d}.sw.on::after{left:19px;background:var(--teal)}
+#mic{position:fixed;left:50%;bottom:4.5%;transform:translateX(-50%);width:52px;height:52px;border-radius:50%;background:var(--teal);color:#062320;display:grid;place-items:center;font-size:22px;box-shadow:0 0 0 4px #0b1f1d}
+#mic.listen{animation:ring 1s infinite}
+@keyframes ring{50%{box-shadow:0 0 0 10px #8fe3d633}}
+#toast{position:fixed;left:12%;right:12%;top:40%;background:#0d1a1f;border:1px solid var(--teal);border-radius:18px;padding:12px;font-size:12.5px;text-align:center;opacity:0;pointer-events:none;transition:.25s}
+#toast.show{opacity:1}
+.sheet{position:fixed;inset:0;background:#05080bf2;display:none;flex-direction:column;align-items:center;justify-content:center;padding:16%;text-align:center}
+.sheet.show{display:flex}
+.sheet .q{font-size:15px;font-weight:600;line-height:1.45;margin:8px 0 4px}
+.targets{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;margin-top:8px}
+.targets button{flex:none;padding:7px 11px}
+.targets button.sel{background:var(--teal);color:#062320}
+textarea{width:100%;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:14px;padding:9px;font:inherit;font-size:13px;resize:none;margin-top:6px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="mic" onclick="startSend()">🎙</div>
+<div id="toast"></div>
+<div class="sheet" id="sheet"></div>
+<script>
+let S={nodes:[],tasks:[],ai:{}},view={page:'home'},sendTo=null,draft='';
+const H=window.SHub;
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const KIND={pc:'💻',phone:'📱'};
+const ICON={battery:'🔋',flashlight:'🔦',set_alarm:'⏰',set_timer:'⏱',media:'⏯',volume:'🔊',open_url:'🔗',notify:'🔔',dial:'📞',find_phone:'📣',system_info:'🖥',lock_screen:'🔒',git_status:'🌿',run_tests:'🧪',screenshot:'📸',list_dir:'📁',locate:'📍',ring:'📣'};
+function nodeDot(n){return n.status==='pending'?'pending':n.status==='blocked'?'blocked':n.busy?'busy':n.online?'on':''}
+function nodeMeta(n){
+  if(n.status==='pending')return '승인 대기';
+  if(n.status==='blocked')return '차단됨';
+  const p=[];p.push(n.online?(n.busy?'작업 중':'연결됨'):'오프라인');
+  if(n.battery!=null&&n.battery>=0)p.push('🔋'+n.battery+'%');
+  if(n.workspace)p.push(n.workspace.split(/[\\/]/).pop());
+  return p.join(' · ');
+}
+function render(){
+  const a=$('#app');
+  if(view.page==='home'){
+    const pend=S.nodes.filter(n=>n.status==='pending');
+    let h=`<h1>기기</h1><div class="sub"><span class="chip ${S.ai.ready?'on':''}"><span class="dot ${S.ai.ready?'on':''}"></span>${S.ai.ready?'자비스 준비됨':'LLM 설정 필요'}</span></div>`;
+    for(const n of pend)h+=`<div class="row" style="border-color:#3b2f63"><div class="ico ${n.kind}">${KIND[n.kind]||'◆'}</div><div class="grow"><div class="name">${esc(n.name)}</div><div class="meta">새 노드 · 연결 요청</div></div></div><div class="btns"><button class="ok" onclick="H.approve('${n.id}')">승인</button><button class="warn" onclick="H.block('${n.id}')">차단</button></div>`;
+    h+=`<div class="row" onclick="openNode('jarvis')"><div class="ico j">✦</div><div class="grow"><div class="name">자비스</div><div class="meta">모든 기기에 말로 시키기</div></div></div>`;
+    for(const n of S.nodes.filter(n=>n.status!=='pending'))h+=`<div class="row" onclick="openNode('${n.id}')"><div class="ico ${n.kind}">${KIND[n.kind]||'◆'}</div><div class="grow"><div class="name">${esc(n.name)}</div><div class="meta">${esc(nodeMeta(n))}</div></div><span class="dot ${nodeDot(n)}"></span></div>`;
+    if(!S.nodes.length)h+=`<div class="empty">폰 앱이나 PC 앱을 켜면<br>여기에 연결 요청이 나타나요</div>`;
+    const run=S.tasks.filter(t=>t.state==='running');
+    if(run.length){h+=`<div class="sec">진행 중</div>`;for(const t of run)h+=taskCard(t,true);}
+    h+=`<div class="sec">설정</div><div class="toggle" onclick="H.remember(${!S.ai.remember})"><span>AI 키를 워치에 암호화 저장<br><span class="meta">폰·PC 요청을 앱을 다시 열지 않고 처리</span></span><span class="sw ${S.ai.remember?'on':''}"></span></div>`;
+    a.innerHTML=h;
+  }else if(view.page==='node'){
+    if(view.id==='jarvis'){a.innerHTML=`<h1>✦ 자비스</h1><div class="sub">워치가 노드를 골라 맡겨요</div><button class="big pri" onclick="startSend('jarvis')">🎙 말로 시키기</button><button class="big" onclick="typeSend('jarvis')">⌨ 글로 시키기</button><div class="sec">최근 작업</div>${S.tasks.slice(0,4).map(t=>taskCard(t)).join('')||'<div class="empty">아직 없어요</div>'}`;return;}
+    const n=S.nodes.find(x=>x.id===view.id);if(!n){view={page:'home'};return render();}
+    const tools=(n.tools||[]);
+    const tasks=S.tasks.filter(t=>t.node===n.id);
+    let h=`<h1>${KIND[n.kind]||'◆'} ${esc(n.name)}</h1><div class="sub"><span class="dot ${nodeDot(n)}" style="display:inline-block;margin-right:4px"></span>${esc(nodeMeta(n))}</div>`;
+    if(n.status==='approved'){
+      h+=`<button class="big pri" onclick="startSend('${n.id}')">🎙 작업 보내기</button>`;
+      if(n.busy)h+=`<button class="big warn" onclick="H.stop('${n.id}')">■ 지금 작업 중지</button>`;
+      if(tools.length){h+=`<div class="sec">제어</div><div class="grid">`;for(const t of tools.slice(0,12))h+=`<div class="tool" onclick="tap('${n.id}','${esc(t.name)}')"><b>${ICON[t.name]||'•'}</b>${esc(t.label||t.name)}</div>`;h+=`</div>`;}
+      if(n.mcp&&n.mcp.length)h+=`<div class="sec">MCP 연결</div><div class="meta" style="margin:6px 4px">${n.mcp.map(esc).join(' · ')}</div>`;
+      h+=`<div class="sec">작업</div>`+(tasks.slice(0,3).map(t=>taskCard(t)).join('')||'<div class="empty">아직 보낸 작업이 없어요</div>');
+      h+=`<div class="sec">관리</div><div class="toggle" onclick="H.shareAi('${n.id}',${!n.shareAi})"><span>워치 AI 설정 공유</span><span class="sw ${n.shareAi?'on':''}"></span></div><div class="btns"><button onclick="typeSend('${n.id}')">⌨ 글로 보내기</button><button class="warn" onclick="H.block('${n.id}')">차단</button></div>`;
+    }else if(n.status==='blocked'){h+=`<div class="btns" style="margin-top:14px"><button class="ok" onclick="H.approve('${n.id}')">다시 허용</button><button class="warn" onclick="H.forget('${n.id}');back()">삭제</button></div>`;}
+    else h+=`<div class="btns" style="margin-top:14px"><button class="ok" onclick="H.approve('${n.id}')">승인</button><button class="warn" onclick="H.block('${n.id}')">차단</button></div>`;
+    a.innerHTML=h;
+  }
+}
+function taskCard(t,showNode){
+  const st=(t.steps||[]).slice(-3);
+  const label={running:'진행 중',done:'완료',error:'오류',stopped:'중지됨',unknown:'알 수 없음'}[t.state]||t.state;
+  return `<div class="task"><div class="t">${showNode?esc(t.nodeName)+' · ':''}${esc(t.text).slice(0,70)}</div><div class="meta">${label}</div>${t.state==='running'?st.map(s=>`<div class="step ${s.kind}">${esc(s.text).slice(0,90)}</div>`).join(''):t.result?`<div class="step ${t.state}">${esc(t.result).slice(0,140)}</div>`:''}</div>`;
+}
+function openNode(id){view={page:'node',id};render();$('#app').scrollTop=0}
+function back(){if(view.page!=='home'){view={page:'home'};render();return true}return false}
+window.hubBack=()=>{if($('#sheet').classList.contains('show')){closeSheet();return true}return back()};
+function tap(id,name){
+  const n=S.nodes.find(x=>x.id===id),t=(n.tools||[]).find(x=>x.name===name);
+  const req=(t&&t.parameters&&t.parameters.required)||[];
+  if(!req.length){H.call(id,name,'{}');toast('실행 중…');return}
+  sheet(`<div class="meta">${esc(t.label||name)}</div><div class="q">${esc(t.description||'')}</div><textarea id="argText" rows="2" placeholder="${esc(req.join(', '))}"></textarea><div class="btns"><button onclick="closeSheet()">취소</button><button class="pri" onclick="callWith('${id}','${esc(name)}','${esc(req[0])}')">실행</button></div>`);
+}
+function callWith(id,name,key){const v=$('#argText').value.trim();closeSheet();let args={};try{args=JSON.parse(v)}catch(e){args[key]=/^\d+$/.test(v)?Number(v):v}H.call(id,name,JSON.stringify(args));toast('실행 중…')}
+function startSend(id){sendTo=id||(view.page==='node'?view.id:null);draft='';H.listen();}
+function typeSend(id){sendTo=id;confirmSend('',true)}
+window.hubListening=on=>$('#mic').classList.toggle('listen',on);
+window.hubVoice=(text,err)=>{$('#mic').classList.remove('listen');if(err){toast(err);return}if(!text)return;confirmSend(text,false)};
+function confirmSend(text,typing){
+  draft=text;
+  const opts=[{id:'jarvis',name:'✦ 자비스'}].concat(S.nodes.filter(n=>n.status==='approved').map(n=>({id:n.id,name:(KIND[n.kind]||'')+' '+n.name})));
+  if(!sendTo)sendTo='jarvis';
+  sheet(`<div class="meta">보내기</div>${typing?`<textarea id="draft" rows="3" placeholder="할 일을 적어 주세요"></textarea>`:`<div class="q">“${esc(text)}”</div>`}<div class="targets">${opts.map(o=>`<button class="${o.id===sendTo?'sel':''}" onclick="sendTo='${o.id}';document.querySelectorAll('.targets button').forEach(b=>b.classList.remove('sel'));this.classList.add('sel')">${esc(o.name)}</button>`).join('')}</div><div class="btns" style="width:100%;margin-top:12px"><button onclick="closeSheet()">취소</button><button class="pri" onclick="doSend()">보내기</button></div>`);
+}
+function doSend(){const d=$('#draft');const text=d?d.value.trim():draft;closeSheet();if(!text)return;H.send(sendTo||'jarvis',text);toast(sendTo==='jarvis'?'자비스가 생각 중…':'보내는 중…')}
+function sheet(h){const s=$('#sheet');s.innerHTML=h;s.classList.add('show')}
+function closeSheet(){$('#sheet').classList.remove('show')}
+let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),3200)}
+window.hubToast=toast;
+window.hubUpdate=s=>{S=s;if(!$('#sheet').classList.contains('show'))render()};
+if(H){S=JSON.parse(H.state());render()}
+else{ // off-device preview (tools/hub-preview.js)
+  const q=new URLSearchParams(location.search);
+  window.H={approve(){},block(){},forget(){},shareAi(){},remember(){},listen(){},stop(){},send(){},call(){}};
+  S={ai:{ready:true,model:'gpt',remember:true},nodes:[
+   {id:'pc-7f3a',name:'작업실 PC',kind:'pc',status:'approved',online:true,busy:true,workspace:'C:/dev/seed',mcp:['github','filesystem'],shareAi:true,tools:[{name:'system_info',label:'시스템'},{name:'git_status',label:'Git 상태'},{name:'run_tests',label:'테스트'},{name:'screenshot',label:'스크린샷'},{name:'lock_screen',label:'화면 잠금'},{name:'open_url',label:'링크 열기',parameters:{required:['url']}}]},
+   {id:'phone-21c0',name:'갤럭시 S25',kind:'phone',status:'approved',online:true,battery:82,shareAi:true,tools:[{name:'flashlight',label:'손전등'},{name:'find_phone',label:'폰 찾기'},{name:'media',label:'재생/정지'},{name:'set_timer',label:'타이머',parameters:{required:['minutes']}},{name:'set_alarm',label:'알람',parameters:{required:['time']}},{name:'battery',label:'배터리'}]},
+   {id:'pc-91bd',name:'노트북',kind:'pc',status:'pending',online:true}],
+   tasks:[{id:'t1',node:'pc-7f3a',nodeName:'작업실 PC',text:'seed 레포 테스트 돌리고 실패하는 거 고쳐줘',state:'running',steps:[{kind:'tool',text:'run_shell gradle test'},{kind:'step',text:'PersonalModelTest 1건 실패, 원인 확인 중'},{kind:'tool',text:'edit_file PersonalModel.java'}]},
+   {id:'t0',node:'phone-21c0',nodeName:'갤럭시 S25',text:'7시 알람 맞춰줘',state:'done',result:'오전 7:00 알람을 맞췄어요.'}]};
+  if(q.get('page')==='pc')view={page:'node',id:'pc-7f3a'};
+  if(q.get('page')==='phone')view={page:'node',id:'phone-21c0'};
+  render();
+  if(q.get('page')==='send'){sendTo='pc-7f3a';confirmSend('빌드 끝나면 APK 폰으로 보내줘',false)}
+}
+</script>
+</body>
+</html>

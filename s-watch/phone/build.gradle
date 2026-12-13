@@ -1,0 +1,17 @@
+plugins { id 'com.android.application' version '8.7.3' apply false }
+apply plugin: 'com.android.application'
+android {
+ namespace 'app.s.node'
+ compileSdk 35
+ // Same application id and signing key as the watch app: Wear OS only delivers MessageClient traffic between apps that match.
+ defaultConfig { applicationId 'app.s.wear'; minSdk 26; targetSdk 35; versionCode 15; versionName '2.2-phone' }
+ sourceSets { main { assets.srcDirs += ['../../s-pc/web'] } }
+ signingConfigs { shared { def ks=System.getenv('S_KEYSTORE'); if(ks){ storeFile file(ks); storePassword System.getenv('S_KEYSTORE_PASS'); keyAlias 's'; keyPassword System.getenv('S_KEYSTORE_PASS') } } }
+ buildTypes { debug { if(System.getenv('S_KEYSTORE')) signingConfig signingConfigs.shared } }
+ compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+dependencies {
+ implementation project(':hubcore')
+ implementation 'androidx.webkit:webkit:1.12.1'
+ implementation 'com.google.android.gms:play-services-wearable:19.0.0'
+}
