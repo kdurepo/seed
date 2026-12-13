@@ -14,6 +14,15 @@ Read it fully before you change anything. The user writes in Korean; reply in Ko
 
 The repo root `README.md` describes the wider "Seed" ecosystem vision. `docs/images/*.svg` holds its diagrams, and `math/` holds notes.
 
+## 1a. Memory (v3.0): the app is a dynamic Jarvis
+
+- **Launch screen = a glowing point of light (Jarvis) + the AI settings gear. Nothing else.** Tap the light to talk, long-press to type.
+- No feature screens are hard-coded. Jarvis (LLM, OpenAI-compatible endpoint) plans with **knowledge nodes** (JSON specs in `app/src/main/res/raw/knowledge.json`, plus learned ones in `files/knowledge.json`) and general tools, verifies, then **draws the screen with A2UI v0.9 messages** (tool `show_ui`).
+- Renderer: Google **A2UI** (Apache-2.0), official Jetpack Compose renderer `androidx.a2ui.compose:*` + `androidx.compose.material3:material3-a2ui` (1.0.0-alpha03). Catalog `s://jarvis/catalog/v1` = basic catalog + `Chart` + `Body3D` (`app/src/main/kotlin/app/s/wear/JarvisCatalog.kt`). Renderer errors are returned to the LLM for self-correction; button events come back as `[ui] {...}` turns.
+- Tools (`Jarvis.java`): show_ui, ui_catalog, knowledge_search/list/add, sensors_list/read (`memory/SensorHub`), open_body_hud (old `NativeActivity` 3D HUD + full sensor pipeline), web_search/web_fetch (`memory/Web`), math_eval/series_analyze (`memory/MathTool`), and all MasterHub tools (nodes, send_task, seed_* memory/skills/SAT/charts).
+- Do **not** add per-domain feature classes (pinn.py-style). Add knowledge nodes or general tools instead (user's design rule).
+- Kotlin is used only for the Compose/A2UI host (`app/src/main/kotlin`); engine code stays Java.
+
 ## 2. Layout
 
 ```
@@ -132,7 +141,7 @@ Use the private bundle `/mnt/project-files/wearable-s18/private/` (or the bundle
 
 ## 7. Build and test
 
-Requirements: JDK 17, Android SDK platform 35 and build-tools 35.0.0, Gradle 8.9, Go ≥ 1.22.
+Requirements (v3.0+): JDK 21, Android SDK platform 37.1 and build-tools 37.0.0 (A2UI/Compose need compileSdk 37.1), Gradle 9.9.4 with AGP 9.5.3 (built-in Kotlin 2.2.20 + Compose compiler plugin), Go ≥ 1.22.
 
 ```bash
 cd s-watch
@@ -140,7 +149,9 @@ export ANDROID_HOME=$HOME/.local/android-sdk
 export S_KEYSTORE=/path/to/s-shared.keystore
 export S_KEYSTORE_PASS=$(cat /path/to/s-shared.keystore.pass)
 cp /path/to/samsung-health-sensor-api.aar app/libs/
-gradle --no-daemon -q :hubcore:test :app:testDebugUnitTest :app:assembleDebug :phone:assembleDebug
+gradle --no-daemon -q :hubcore:test :app:testDebugUnitTest :app:assembleRelease :phone:assembleDebug
+# watch release APK (R8, ~4 MB, shared key): app/build/outputs/apk/release/app-release.apk
+# preview stills of the real MemoryActivity (Robolectric): add -Dpreview.out=/tmp/preview to the test run
 # APKs: app/build/outputs/apk/debug/app-debug.apk (watch), phone/build/outputs/apk/debug/phone-debug.apk
 # or run ./build-private.sh [samsung-sdk.zip] to install the SDK and Gradle and build everything
 
@@ -175,6 +186,7 @@ done   # add .exe for windows
 | (seed) | seed_mcp ported to Java (hubcore/seed), watch-owned ledger, phone/PC call through the watch |
 | 2.7 | core sensors only + Kirchhoff/math channels (head potential/EEG, chest potential, MMG, HRV, SpO2), body tap, all strings in resources, no hedging labels, start notice |
 | 2.7.1 | MakeHuman CC0 display mesh with scan wireframe, 2-bone skinning |
+| 3.0-memory | launch screen is only Jarvis's light + AI settings; every screen generated at run time with A2UI; knowledge nodes as JSON; general tools (sensors, web, maths, memory, nodes, 3D body) |
 | 2.7.2 | reach synergies (whole body follows the wrist), world-frame arm compensation, ECG EMG/wander motion cues, reconstruction front, card swipe hints |
 
 The active PR is https://github.com/kdurepo/seed/pull/2. Its branch is `claude/project-thread-6j46ew` and its base is `claude/project-thread-egxnoj`.
