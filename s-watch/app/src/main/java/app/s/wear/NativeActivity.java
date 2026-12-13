@@ -29,8 +29,6 @@ public class NativeActivity extends Activity implements SensorEventListener,Nati
  void show(String s){if(screen!=null)screen.update(listening?"listen":speaking?"speak":busy?"think":"",s);}
  void endSpeech(String id){runOnUiThread(()->{if(id.equals("s"+voiceGeneration)){speaking=false;show("");}});}
  void stopVoice(){voiceGeneration++;listening=false;speaking=false;busy=false;if(speech!=null){speech.cancel();speech.destroy();speech=null;}if(tts!=null)tts.stop();if(voiceTask!=null)voiceTask.cancel(true);ModelClient.cancel(requestThread);screen.update("","");}
- /** Opened by Jarvis on a chosen layer. */
- @Override protected void onPostCreate(android.os.Bundle b){super.onPostCreate(b);int l=getIntent().getIntExtra("layer",-1);if(l>0)card(l);}
  @Override public void layer(){selectedLayer=(selectedLayer+1)%5;screen.layer(selectedLayer);if(gl!=null)gl.layer=selectedLayer;}
  @Override public void card(int l){if(l<0||l==selectedLayer)return;selectedLayer=l;screen.layer(l);if(gl!=null)gl.layer=l;}
 
