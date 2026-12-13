@@ -65,6 +65,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.StrokeCap
@@ -90,6 +92,8 @@ enum class Mood { Idle, Listening, Thinking, Speaking }
 
 /** A2UI protocol version spoken with the renderer. */
 const val A2UI_VERSION = "v0.9"
+/** Fraction of the screen radius where content starts fading towards the round rim. */
+const val RIM_FADE_START = 0.82f
 
 /** Material type scale shrunk for a 1.3-inch round screen. */
 private val watchType = androidx.compose.material3.Typography().let { t ->
@@ -424,7 +428,16 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
                     }
                 } else {
                     Column(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 28.dp, end = 28.dp, top = 18.dp),
+                        // round screen: content fades out towards the rim instead of being cut by it, the side margins keep
+                        // cards inside the circle, and the end padding lets the last row scroll up to the middle
+                        Modifier.fillMaxSize()
+                            .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                            .drawWithContent {
+                                drawContent()
+                                drawRect(Brush.radialGradient(0f to Color.Black, RIM_FADE_START to Color.Black, 1f to Color.Transparent,
+                                    center = center, radius = size.minDimension / 2), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                            }
+                            .verticalScroll(rememberScrollState()).padding(start = 30.dp, end = 30.dp, top = 18.dp, bottom = 64.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
