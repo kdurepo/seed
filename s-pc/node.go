@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -28,6 +29,8 @@ const (
 	pStatus   = "/s/hub/status"
 	pSay      = "/s/hub/say"
 	pFeed     = "/s/hub/feed"
+	pSeed     = "/s/hub/seed"        // node → watch: call an embedded Seed tool on the master
+	pSeedRes  = "/s/hub/seed_result" // watch → node
 )
 
 type M = map[string]any
@@ -76,6 +79,8 @@ type Node struct {
 	task      *runningTask
 	subs      map[chan []byte]bool
 	kick      chan bool
+	seedTools []M // seed_* tools offered by the watch master (memory, skills, charts…)
+	seedWaits map[string]chan M
 }
 
 func newID() string { b := make([]byte, 3); rand.Read(b); return hex.EncodeToString(b) }
@@ -334,6 +339,14 @@ func (n *Node) onFrame(path string, raw json.RawMessage) {
 		if s, ok := body["state"]; ok {
 			n.master, _ = json.Marshal(s)
 		}
+		n.seedTools = nil
+		if list, ok := body["seedTools"].([]any); ok && st == "approved" {
+			for _, t := range list {
+				if m, ok := t.(map[string]any); ok {
+					n.seedTools = append(n.seedTools, m)
+				}
+			}
+		}
 		n.mu.Unlock()
 		n.addMsgs(toMsgs(body["msgs"]))
 		if st == "blocked" {
@@ -364,6 +377,53 @@ func (n *Node) onFrame(path string, raw json.RawMessage) {
 		go n.runTask(str(t["id"]), str(t["text"]), str(t["from"]))
 	case pStop:
 		n.stopTask()
+	case pSeedRes:
+		n.mu.Lock()
+		ch := n.seedWaits[str(body["id"])]
+		n.mu.Unlock()
+		if ch != nil {
+			select {
+			case ch <- body:
+			default:
+			}
+		}
+	}
+}
+
+// seedCall runs a seed_* tool on the watch master and waits for the answer.
+func (n *Node) seedCall(ctx context.Context, name string, args map[string]any) (M, error) {
+	n.mu.Lock()
+	ok := n.status == "approved"
+	if n.seedWaits == nil {
+		n.seedWaits = map[string]chan M{}
+	}
+	id := "s" + newID() + newID()
+	ch := make(chan M, 1)
+	n.seedWaits[id] = ch
+	n.mu.Unlock()
+	defer func() { n.mu.Lock(); delete(n.seedWaits, id); n.mu.Unlock() }()
+	if !ok {
+		return nil, fmt.Errorf("%s", T("seed_needs_watch"))
+	}
+	if args == nil {
+		args = map[string]any{}
+	}
+	if err := n.send(pSeed, M{"id": id, "tool": name, "args": args}); err != nil {
+		return nil, err
+	}
+	select {
+	case r := <-ch:
+		if e := str(r["error"]); e != "" {
+			return M{"error": e}, nil
+		}
+		if res, ok := r["result"].(map[string]any); ok {
+			return res, nil
+		}
+		return M{}, nil
+	case <-time.After(60 * time.Second):
+		return nil, fmt.Errorf("%s", T("seed_timeout"))
+	case <-ctx.Done():
+		return nil, ctx.Err()
 	}
 }
 

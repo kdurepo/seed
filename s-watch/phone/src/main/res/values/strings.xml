@@ -49,4 +49,5 @@
     <string name="notif_channel">S 노드</string>
     <string name="limit">단계 한도에 도달했어요. 이어서 하려면 다시 보내 주세요.</string>
     <string name="bad_url">서버 주소는 https://…/v1 형식이어야 해요</string>
+    <string name="seed_needs_watch">기억·스킬 도구는 워치와 연결되고 승인된 뒤에 쓸 수 있어요</string>
 </resources>

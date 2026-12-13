@@ -34,6 +34,10 @@ public final class Hub {
     public static final String SAY = PREFIX + "say";
     /** watch → node: {to, state:{nodes,tasks}, msgs:[...]} — channel feed for the bot UI */
     public static final String FEED = PREFIX + "feed";
+    /** node → watch: {from, id, tool, args} — call an embedded Seed tool (memory, skills, charts…) on the master */
+    public static final String SEED = PREFIX + "seed";
+    /** watch → node: {to, id, result | error} */
+    public static final String SEED_RESULT = PREFIX + "seed_result";
 
     public static final int MAX_BYTES = 90_000; // MessageClient payload ceiling is ~100 KB
 

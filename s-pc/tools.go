@@ -58,6 +58,9 @@ func (n *Node) runAgentTool(ctx context.Context, name string, a map[string]any) 
 	if strings.HasPrefix(name, "mcp_") {
 		return n.mcp.call(ctx, name, a)
 	}
+	if strings.HasPrefix(name, "seed_") {
+		return n.seedCall(ctx, name, a)
+	}
 	switch name {
 	case "list_dir", "read_file", "write_file", "edit_file", "search", "run_shell", "open_url", "system_info":
 		return n.runDirect(name, a)

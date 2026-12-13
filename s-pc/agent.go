@@ -129,6 +129,9 @@ func (n *Node) agentLoop(ctx context.Context, l LLMConfig, task string, step fun
 		{"role": "user", "content": task},
 	}
 	specs := append(codingTools(), n.mcp.specs()...)
+	n.mu.Lock()
+	specs = append(specs, n.seedTools...)
+	n.mu.Unlock()
 	if len(specs) > 120 {
 		specs = specs[:120]
 	}

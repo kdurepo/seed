@@ -46,6 +46,31 @@ final class MasterHub {
     final JSONArray jarvisHistory = new JSONArray();
     volatile Llm llm;
     volatile Runnable listener;
+    private volatile app.s.hub.seed.Seed seed;
+
+    /** Embedded Seed (kdurepo/seed_mcp port): encrypted hash-linked memory, skills, task graphs, charts, SAT. Works with no phone or PC. */
+    app.s.hub.seed.Seed seed() throws Exception {
+        app.s.hub.seed.Seed s = seed;
+        if (s != null) return s;
+        synchronized (this) {
+            if (seed != null) return seed;
+            String master = unseal(prefs.getString("seedMaster", ""));
+            if (master == null) master = prefs.getString("seedMasterPlain", null); // device without a usable Keystore
+            if (master == null) {
+                master = app.s.hub.seed.Crypt.secret();
+                String sealed = seal(master);
+                if (sealed.isEmpty()) prefs.edit().putString("seedMasterPlain", master).commit(); else prefs.edit().putString("seedMaster", sealed).commit();
+            }
+            app.s.hub.seed.Ledger ledger = new app.s.hub.seed.Ledger(new java.io.File(ctx.getFilesDir(), "seed/ledger.jsonl"), master, "watch");
+            seed = new app.s.hub.seed.Seed(ledger, (system, user) -> {
+                Llm l = llm;
+                if (l == null || !l.ready()) throw new IllegalStateException(ctx.getString(R.string.hub_need_llm));
+                JSONObject reply = l.chat(new JSONArray().put(new JSONObject().put("role", "system").put("content", system)).put(new JSONObject().put("role", "user").put("content", user)), null);
+                return reply.optString("content", "");
+            });
+            return seed;
+        }
+    }
 
     private MasterHub(Context c) {
         ctx = c;
@@ -63,6 +88,21 @@ final class MasterHub {
         String base = prefs.getString("llmBase", ""), model = prefs.getString("llmModel", "");
         String key = unseal(prefs.getString("llmKey", ""));
         if (!base.isEmpty()) llm = new Llm(base, model, key == null ? "" : key);
+    }
+
+    /** Seed answers to a node's seed_* call. */
+    void seedCall(JSONObject n, JSONObject m) {
+        io.execute(() -> {
+            JSONObject out = new JSONObject();
+            try {
+                out.put("id", m.optString("id"));
+                try { out.put("result", seed().call(m.optString("tool"), m.optJSONObject("args") == null ? new JSONObject() : m.getJSONObject("args"))); }
+                catch (Exception e) { out.put("error", String.valueOf(e.getMessage())); }
+                String text = out.toString();
+                if (text.getBytes(StandardCharsets.UTF_8).length > Hub.MAX_BYTES) out = new JSONObject().put("id", m.optString("id")).put("result", new JSONObject().put("clipped", Hub.clip(text, 60000)));
+                send(n, Hub.SEED_RESULT, out);
+            } catch (JSONException ignored) {}
+        });
     }
 
     // ---------- state & persistence ----------
@@ -157,6 +197,7 @@ final class MasterHub {
                 case Hub.STATUS: synchronized (this) { if (m.has("battery")) n.put("battery", m.optInt("battery")); n.put("busy", m.optBoolean("busy")); } changed(); break;
                 case Hub.PROGRESS: progress(n, m); break;
                 case Hub.SAY: say(n, m.optString("ch", "jarvis"), m.optString("text")); break;
+                case Hub.SEED: seedCall(n, m); break;
             }
         } catch (Exception ignored) {}
     }
@@ -188,6 +229,7 @@ final class MasterHub {
             Llm l = llm;
             if ("approved".equals(n.optString("status")) && n.optBoolean("shareAi") && l != null && l.ready()) w.put("llm", l.toJson());
             if ("approved".equals(n.optString("status"))) {
+                w.put("seedTools", app.s.hub.seed.Seed.functionSpecs());
                 JSONArray recent = new JSONArray();
                 synchronized (this) { for (int i = Math.max(0, feed.size() - 60); i < feed.size(); i++) recent.put(feed.get(i)); }
                 w.put("state", state()).put("msgs", recent);
@@ -300,12 +342,15 @@ final class MasterHub {
                 new JSONObject().put("node", Hub.str("node id or name")).put("tool", Hub.str("tool name")).put("arguments", new JSONObject().put("type", "object")), "node", "tool"));
         a.put(Hub.fn("task_status", "Get the status, steps and result of a task (latest task of a node when task is omitted).", new JSONObject().put("task", Hub.str("task id")).put("node", Hub.str("node id or name"))));
         a.put(Hub.fn("stop_task", "Stop what a node is doing.", new JSONObject().put("node", Hub.str("node id or name")), "node"));
+        JSONArray s = app.s.hub.seed.Seed.functionSpecs();
+        for (int i = 0; i < s.length(); i++) a.put(s.get(i));
         return a;
     }
 
     boolean hasNodes() { synchronized (this) { for (JSONObject n : nodes.values()) if ("approved".equals(n.optString("status"))) return true; } return false; }
 
     JSONObject runTool(String name, JSONObject args, String from) throws Exception {
+        if (app.s.hub.seed.Seed.handles(name)) try { return seed().call(name, args); } catch (Exception e) { return new JSONObject().put("error", String.valueOf(e.getMessage())); }
         switch (name) {
             case "list_nodes": {
                 JSONArray out = new JSONArray();

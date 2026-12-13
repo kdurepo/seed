@@ -38,6 +38,24 @@ final class PhoneNode {
     volatile JSONObject master = new JSONObject();
     volatile String status = "offline", watchNode = "";
     volatile Llm shared;
+    /** seed_* tools the watch master offers (embedded Seed memory, skills, charts); empty until approved. */
+    volatile JSONArray seedTools = new JSONArray();
+    final ConcurrentHashMap<String, CompletableFuture<JSONObject>> seedWaits = new ConcurrentHashMap<>();
+
+    /** Calls a Seed tool on the watch and waits for its answer. */
+    JSONObject seedCall(String tool, JSONObject args) throws Exception {
+        if (!"approved".equals(status) || watchNode.isEmpty()) throw new IllegalStateException(ctx.getString(R.string.seed_needs_watch));
+        String cid = "s" + System.nanoTime();
+        CompletableFuture<JSONObject> f = new CompletableFuture<>();
+        seedWaits.put(cid, f);
+        try {
+            toWatch(Hub.SEED, new JSONObject().put("id", cid).put("tool", tool).put("args", args));
+            JSONObject r = f.get(60, TimeUnit.SECONDS);
+            if (r.has("error")) return new JSONObject().put("error", r.optString("error"));
+            JSONObject res = r.optJSONObject("result");
+            return res == null ? new JSONObject() : res;
+        } finally { seedWaits.remove(cid); }
+    }
     volatile Thread running;
     volatile String runningTask;
     volatile Runnable listener;
@@ -156,6 +174,7 @@ final class PhoneNode {
                 case Hub.WELCOME:
                     status = m.optString("status", "pending");
                     shared = "approved".equals(status) && m.has("llm") ? Llm.from(m.optJSONObject("llm")) : null;
+                    seedTools = "approved".equals(status) && m.optJSONArray("seedTools") != null ? m.getJSONArray("seedTools") : new JSONArray();
                     if (m.has("state")) master = m.getJSONObject("state");
                     addMsgs(m.optJSONArray("msgs"));
                     if ("blocked".equals(status)) stopTask();
@@ -176,6 +195,7 @@ final class PhoneNode {
                 }
                 case Hub.TASK: runTask(m.getJSONObject("task"), true); break;
                 case Hub.STOP: stopTask(); break;
+                case Hub.SEED_RESULT: { CompletableFuture<JSONObject> f = seedWaits.get(m.optString("id")); if (f != null) f.complete(m); break; }
             }
         } catch (Exception ignored) {}
     }
@@ -196,8 +216,8 @@ final class PhoneNode {
             progress(tid, "start", text, text);
             try {
                 String answer = Agent.run(l::chat, ctx.getString(R.string.node_system), null, text, new Agent.Tools() {
-                    public JSONArray specs() throws Exception { return tools.specs(); }
-                    public JSONObject run(String name, JSONObject args) throws Exception { return tools.run(name, args); }
+                    public JSONArray specs() throws Exception { JSONArray a = tools.specs(), s = seedTools; for (int i = 0; i < s.length(); i++) a.put(s.get(i)); return a; }
+                    public JSONObject run(String name, JSONObject args) throws Exception { return app.s.hub.seed.Seed.handles(name) ? seedCall(name, args) : tools.run(name, args); }
                 }, (k, t) -> progress(tid, k, t, text), 8);
                 progress(tid, "done", answer.isEmpty() ? ctx.getString(R.string.done_default) : answer, text);
             } catch (InterruptedException e) {
