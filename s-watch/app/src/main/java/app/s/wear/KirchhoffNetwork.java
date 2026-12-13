@@ -96,14 +96,25 @@ final class KirchhoffNetwork {
      * @param rms   RMS of the measured lead signals (empirical-Bayes prior scale)
      * @param noise relative measurement noise
      */
-    Estimate invert(double[][] leads, double rms, double noise) {
+    Estimate invert(double[][] leads, double rms, double noise) { return invert(leads, rms, noise, null); }
+
+    /** @param shape optional 3x3 prior covariance shape (e.g. learned from datasets by {@link VcgPrior}); null = textbook axis prior */
+    Estimate invert(double[][] leads, double rms, double noise, double[][] shape) {
         int m = leads.length;
         double[][] a = Lin.mul(leads, zd); // m x 3
-        double[] aAxis = Lin.mul(a, axis);
-        double proj = Math.max(1e-9, Lin.norm(aAxis) / Math.sqrt(m));
-        double s = Math.max(1e-9, rms) / proj; // prior dipole magnitude matching the measured amplitude
         double[][] prior = new double[3][3];
-        for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) prior[i][j] = s * s * ((i == j ? .35 : 0) + .65 * axis[i] * axis[j]);
+        if (shape == null) {
+            double[] aAxis = Lin.mul(a, axis);
+            double proj = Math.max(1e-9, Lin.norm(aAxis) / Math.sqrt(m));
+            double s = Math.max(1e-9, rms) / proj; // prior dipole magnitude matching the measured amplitude
+            for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) prior[i][j] = s * s * ((i == j ? .35 : 0) + .65 * axis[i] * axis[j]);
+        } else {
+            double v = 0; // mean lead variance under the unit shape
+            for (int c = 0; c < m; c++) v += quad(a[c], shape);
+            v = Math.max(1e-18, v / m);
+            double s2 = Math.max(1e-18, rms * rms) / v;
+            for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) prior[i][j] = s2 * (shape[i][j] + (i == j ? 1e-3 : 0));
+        }
         double sn2 = Math.pow(Math.max(1e-9, noise * Math.max(rms, 1e-9)), 2);
         double[][] info = Lin.inverse(prior);
         for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) for (int k = 0; k < m; k++) info[i][j] += a[k][i] * a[k][j] / sn2;

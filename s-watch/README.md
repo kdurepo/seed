@@ -30,3 +30,17 @@ Layers (top-left button or voice `body_view`): whole-body, pulse field, ECG pote
 ### Body PINN (1.8.2)
 
 `BodyPINN` is a physics-informed network u_θ(x,y,z) (MLP 3‑24‑24‑1) trained continually on the watch with Adam. Its loss combines the KCL virtual sensors (weighted by posterior precision), the Laplace residual in source-free tissue (heart region excluded) and the insulated-skin Neumann condition ∂u/∂n = 0. That last condition is physics the equivalent-source fit does not impose. The PINN field is fused with the Kirchhoff–Helmholtz field by precision weighting in information form, so an untrained PINN adds nothing. Its quality comes from its own data and physics residuals. Weights persist with the personal model. Layer 5 shows the PINN field alone; the whole-body layer shows the fused field.
+
+### Dataset-learned heart-vector prior (1.8.3)
+
+The directions of the cardiac dipole that the single watch lead cannot see used to come from a fixed textbook axis. They now come from a conditional Gaussian model trained on public data: PhysioNet PTB Diagnostic ECG Database (549 records, 290 patients, measured Frank VCG, ODC-BY 1.0) blended with PTB-XL (21,789 records, VCG from the Kors matrix, CC BY 4.0). Given the averaged lead-I beat from the watch, it predicts the full 3-D heart-vector loop and its posterior SD, and its QRS-peak covariance becomes the prior shape of the KCL inverse (`VcgPrior`, `res/raw/vcg_model.json`).
+
+Held-out validation on 60 PTB patients never used in training, against their measured Frank VCG:
+
+| | QRS axis error | relative RMSE | corr x / y / z |
+|---|---|---|---|
+| textbook prior (before) | 37.2° | 0.78 | 0.92 / 0.35 / 0.02 |
+| dataset model, all patients | 24.8° | 0.69 | 0.91 / 0.48 / 0.69 |
+| dataset model, healthy controls | 17.9° | 0.53 | 0.96 / 0.67 / 0.84 |
+
+The front-back (z) component is still the weakest: lead I carries little of it, so its confidence stays lower in the 3D view.

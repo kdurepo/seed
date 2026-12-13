@@ -33,6 +33,10 @@ final class Reconstruction {
     final BodyPINN pinn;
     static int PINN_ITERATIONS = 8;
     private double lastBeat;
+    /** Dataset-learned dipole prior (PTB + PTB-XL); null until loaded. */
+    static volatile VcgPrior vcg;
+    private final double[] beatTemplate = new double[VcgPrior.T];
+    private int beatCount;
     final int[] nodes;            // virtual-sensor nodes
     final KirchhoffHelmholtz electric, blood;
     final KirchhoffHelmholtz.Operator electricOp, bloodOp, pinnOp;
@@ -54,6 +58,7 @@ final class Reconstruction {
         double[] pinn; float[] pinnField, pinnConf;
         // means for the HUD
         double electricMeanConf, bloodMeanConf, pinnMeanConf;
+        VcgPrior.Loop vcgLoop; // dataset-conditioned heart-vector loop for the averaged beat
         boolean demo;
     }
 
@@ -118,7 +123,13 @@ final class Reconstruction {
             s.ecgMean = mean; s.ecgRms = Math.sqrt(ss / s.ecgV.length);
             if (s.ecgRms > 1e-9) {
                 learnBeats(s, ppg);
-                KirchhoffNetwork.Estimate est = net.invert(new double[][]{KirchhoffNetwork.watchLead()}, s.ecgRms, personal.ecgNoiseRel);
+                double[][] shape = null;
+                VcgPrior model = vcg;
+                if (model != null && beatCount >= 2) {
+                    synchronized (beatTemplate) { s.vcgLoop = model.predict(beatTemplate.clone()); }
+                    shape = VcgPrior.shape(s.vcgLoop);
+                }
+                KirchhoffNetwork.Estimate est = net.invert(new double[][]{KirchhoffNetwork.watchLead()}, s.ecgRms, personal.ecgNoiseRel, shape);
                 s.estimate = est;
                 double unit = 0; for (int i = 0; i < nodes.length; i++) unit += est.priorSd[nodes[i]]; unit /= nodes.length;
                 double[] noise = new double[nodes.length], perUnit = new double[nodes.length];
@@ -244,6 +255,12 @@ final class Reconstruction {
             if (t[i] <= lastBeat || t[i] > t[n - 1] - 450) continue;
             lastBeat = t[i];
             personal.ecgBeat(x / Math.max(1e-12, s.ecgRms), noiseRel);
+            double[] beat = VcgPrior.resample(t, v, t[i]);
+            if (beat != null) synchronized (beatTemplate) {
+                double w = Math.max(.1, 1.0 / (beatCount + 1));
+                for (int k = 0; k < VcgPrior.T; k++) beatTemplate[k] = beatTemplate[k] * (1 - w) + beat[k] * w;
+                beatCount++;
+            }
             if (ppg != null && ppg[1].length > 8) {
                 double[] pt = ppg[0], pv = ppg[1]; double best = 0; double foot = Double.NaN;
                 for (int k = 1; k < pt.length; k++) {
@@ -381,6 +398,13 @@ final class Reconstruction {
             JSONArray probes = new JSONArray();
             for (int p = 0; p < PROBES.length; p++) probes.put(new JSONObject().put("point", PROBE_NAME[p]).put("khIntegral", s.probe[p]).put("equivalentSource", s.probeDirect[p]));
             e.put("interiorProbesAtRPeak", probes);
+            VcgPrior model = vcg;
+            if (model != null) {
+                JSONObject d = new JSONObject().put("source", model.source).put("beatsAveraged", beatCount).put("active", s.vcgLoop != null);
+                if (model.validation != null) d.put("heldOutPatientValidation", model.validation);
+                if (s.vcgLoop != null) d.put("frontalQrsAxisDeg", round(s.vcgLoop.axisDeg)).put("varianceExplainedAtQrsPeak", round(s.vcgLoop.explained));
+                e.put("datasetPrior", d);
+            }
             e.put("limits", "single-lead ECG observes one projection of the cardiac dipole; other components come from the prior and are shown as low confidence");
         }
         o.put("electrical", e);
@@ -406,7 +430,7 @@ final class Reconstruction {
     String headline(int layer) {
         Snapshot s = snapshot;
         int d = resolve(layer, s);
-        String src = d == LAYER_ELECTRIC ? (layer == LAYER_ALL && s.fusedGain != null ? "KH+PINN 융합 · " : "") + "ECG " + shortName(s.ecgSource) : d == LAYER_BLOOD ? (s.ppgTemplate ? "심박 템플릿" : "PPG " + shortName(s.ppgSource)) : d == LAYER_PINN ? (s.pinnElectric != null ? "PINN 전위장" : "PINN") : "입력 없음";
+        String src = d == LAYER_ELECTRIC ? (layer == LAYER_ALL && s.fusedGain != null ? "KH+PINN 융합 · " : "") + (s.vcgLoop != null ? "데이터셋 사전 · " : "") + "ECG " + shortName(s.ecgSource) : d == LAYER_BLOOD ? (s.ppgTemplate ? "심박 템플릿" : "PPG " + shortName(s.ppgSource)) : d == LAYER_PINN ? (s.pinnElectric != null ? "PINN 전위장" : "PINN") : "입력 없음";
         return (s.demo ? "합성 데모 · " : "") + src;
     }
 
