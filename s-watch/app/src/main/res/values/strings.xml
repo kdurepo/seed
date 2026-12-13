@@ -299,4 +299,8 @@ Rules: reply in Korean, in one to three short spoken sentences without Markdown,
     <string name="memory_error">자비스 오류: %1$s</string>
     <string name="memory_open_body">3D 몸 열기</string>
     <string name="memory_hint">빛을 누르면 말하고, 길게 누르면 입력해요</string>
+    <string name="safe_title">자비스가 지난번에 멈췄어요</string>
+    <string name="safe_retry">다시 시작</string>
+    <string name="safe_body">3D 몸 화면</string>
+    <string name="safe_copy">오류 내용을 아래에 남겨 두었어요. 이 화면을 캡처해서 보내 주세요.</string>
 </resources>

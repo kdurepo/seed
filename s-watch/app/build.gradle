@@ -2,12 +2,12 @@ plugins { id 'com.android.application'; id 'org.jetbrains.kotlin.plugin.compose'
 android {
  namespace 'app.s.wear'
  compileSdk { version = release(37) { minorApiLevel = 1 } }
- defaultConfig { applicationId 'app.s.wear'; minSdk 30; targetSdk 35; versionCode 31; versionName '3.1-hud' }
+ defaultConfig { applicationId 'app.s.wear'; minSdk 30; targetSdk 35; versionCode 32; versionName '3.1.1-hud' }
  signingConfigs { shared { def ks=System.getenv('S_KEYSTORE'); if(ks){ storeFile file(ks); storePassword System.getenv('S_KEYSTORE_PASS'); keyAlias 's'; keyPassword System.getenv('S_KEYSTORE_PASS') } } }
  buildTypes {
   debug { if(System.getenv('S_KEYSTORE')) signingConfig signingConfigs.shared }
   // Compose + A2UI make a large debug APK; release shrinks it for the watch. Same shared key.
-  release { minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'; if(System.getenv('S_KEYSTORE')) signingConfig signingConfigs.shared }
+  release { minifyEnabled false; shrinkResources false; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'; if(System.getenv('S_KEYSTORE')) signingConfig signingConfigs.shared }
  }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
  buildFeatures { compose true }

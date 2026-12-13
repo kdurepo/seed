@@ -128,6 +128,26 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val crash = SApp.lastCrash(this)
+        if (crash != null) { safeScreen(crash); return }
+        try { start() } catch (e: Throwable) { SApp.record(this, "start", e); safeScreen(SApp.lastCrash(this) ?: e.toString()) }
+    }
+
+    /** Plain-View screen with no Compose, A2UI or GL: always opens, shows the last error, and offers a retry. */
+    private fun safeScreen(crash: String) {
+        val pad = (resources.displayMetrics.density * 28).toInt()
+        val col = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.VERTICAL; setPadding(pad, pad, pad, pad * 2); setBackgroundColor(0xFF061226.toInt()) }
+        fun tv(t: String, size: Float, color: Int) = android.widget.TextView(this).apply { text = t; textSize = size; setTextColor(color); gravity = android.view.Gravity.CENTER_HORIZONTAL }
+        fun btn(t: String, go: () -> Unit) = android.widget.Button(this).apply { text = t; setTextColor(0xFF061226.toInt()); setBackgroundColor(0xFF4FE3FF.toInt()); setOnClickListener { go() } }
+        col.addView(tv(getString(R.string.safe_title), 15f, 0xFF4FE3FF.toInt()))
+        col.addView(btn(getString(R.string.safe_retry)) { SApp.clearCrash(this); recreate() })
+        col.addView(btn(getString(R.string.safe_body)) { openBody(this, 0) })
+        col.addView(tv(getString(R.string.safe_copy), 11f, 0xFF7FA6C0.toInt()))
+        col.addView(tv(crash.take(2500), 9f, 0xFFDDF6FF.toInt()).apply { gravity = android.view.Gravity.START })
+        setContentView(android.widget.ScrollView(this).apply { setBackgroundColor(0xFF061226.toInt()); addView(col) })
+    }
+
+    private fun start() {
         jarvis = Jarvis.get(this)
         jarvis.screen = this
         val catalogs = JarvisCatalog.create(this)
@@ -160,7 +180,7 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
     }
 
     override fun onDestroy() {
-        if (jarvis.screen === this) jarvis.screen = null
+        if (::jarvis.isInitialized && jarvis.screen === this) jarvis.screen = null
         tts?.shutdown()
         super.onDestroy()
     }
