@@ -269,43 +269,59 @@ public class Preview {
     static double[] dirOf(double el, double az) { return new double[]{Math.cos(el) * Math.cos(az), Math.cos(el) * Math.sin(az), Math.sin(el)}; }
     static double lerp(double a, double b, double t) { t = cl(t); t = t * t * (3 - 2 * t); return a + (b - a) * t; }
 
-    /** world forearm direction (x = forward, y = left, z = up) for the scripted wearer at time t (s). */
+    static double[] qmul(double[] a, double[] b) {
+        return new double[]{a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]};
+    }
+    static double smooth(double x) { x = cl(x); return .5 - .5 * Math.cos(Math.PI * x); }
+    /** body yaw (rad) of the scripted wearer */
+    static double yawAt(double t) { return 1.4 * smooth((t - 2) / 1.3); }
+    /** vertical body displacement (m) */
+    static double zAt(double t) { return -.42 * smooth((t - 10) / 1.0) + .42 * smooth((t - 14.5) / 1.0); }
+    static boolean air(double t) { return t > 17 && t < 17.38; }
+    /** world forearm direction (x = forward, y = left, z = up) in the body frame, before body yaw */
     static double[] script(double t) {
         double el, az;
-        if (t < 3) { el = -1.45; az = 0; }
-        else if (t < 5) { el = lerp(-1.45, -.05, (t - 3) / 1.2); az = lerp(0, -.75, (t - 3) / 1.2); }          // raise to look at the watch
-        else if (t < 7) { el = -.05 + .03 * Math.sin(t * 3); az = -.75; }
-        else if (t < 9) { el = lerp(-.05, .55, (t - 7) / 1.2); az = lerp(-.75, 1.1, (t - 7) / 1.2); }           // reach out to the left
-        else if (t < 11) { el = lerp(.55, -1.45, (t - 9) / 1.3); az = lerp(1.1, 0, (t - 9) / 1.3); }           // drop the arm
-        else { el = -1.3; az = .38 * Math.sin(2 * Math.PI * .9 * (t - 11)); }                                    // walking arm swing
+        if (t < 6) { el = -1.5; az = 0; }
+        else if (t < 8) { el = lerp(-1.5, -.05, (t - 6) / 1.1); az = lerp(0, -.75, (t - 6) / 1.1); }          // look at the watch
+        else if (t < 9.3) { el = lerp(-.05, -1.5, (t - 8) / 1.0); az = lerp(-.75, 0, (t - 8) / 1.0); }
+        else if (t < 18.5) { el = -1.5; az = 0; }
+        else { el = -1.3; az = .38 * Math.sin(2 * Math.PI * .9 * (t - 18.5)); }                                   // walking arm swing
         return dirOf(el, az);
     }
 
     static void motion(Reconstruction r, List<Card> cards, String out) throws Exception {
         PoseEstimator pe = r.pose;
         for (int i = 0; i < 5000; i++) pe.personal.heading(0, 1);
-        long t0 = 1_000_000; double fsI = 50; int frame = 0; double[] prev = script(0);
-        String[] say = {"팔 내리고 쉬는 중", "시계 보는 중이네요!", "저기 뭐가 있어요?", "같이 걷는 중!"};
-        for (int k = 0; k < (int) (17 * fsI); k++) {
+        long t0 = 1_000_000; double fsI = 50, dtS = 1 / fsI; int frame = 0; double[] qPrev = null;
+        java.util.Random rnd = new java.util.Random(1);
+        for (int k = 0; k < (int) (27 * fsI); k++) {
             double t = k / fsI; long ms = t0 + (long) (t * 1000);
-            double[] d = script(t), q = quatFromTo(d);
-            double[] g = rotT(q, new double[]{0, 0, 9.81});
-            double bounce = t > 11 ? 2.6 * Math.sin(2 * Math.PI * 1.8 * (t - 11)) : .05 * Math.sin(t * 7);
-            double[] acc = rotT(q, new double[]{0, 0, 9.81 + bounce});
+            double yaw = yawAt(t);
+            double[] qd = quatFromTo(script(t)), qy = {0, 0, Math.sin(yaw / 2), Math.cos(yaw / 2)}, q = qmul(qy, qd);
+            double az = (zAt(t + dtS) - 2 * zAt(t) + zAt(t - dtS)) / (dtS * dtS);
+            double bounce = t > 18.5 ? 2.6 * Math.sin(2 * Math.PI * 1.8 * (t - 18.5)) : 0;
+            double f = 9.81 + az + bounce;
+            if (air(t)) f = .4; else if (t >= 17.38 && t < 17.44) f = 26;
+            double[] acc = rotT(q, new double[]{0, 0, f});
+            for (int c = 0; c < 3; c++) acc[c] += .04 * rnd.nextGaussian();
             pe.accel(acc[0], acc[1], acc[2], ms);
-            double dot = prev[0] * d[0] + prev[1] * d[1] + prev[2] * d[2]; double w = Math.acos(Math.max(-1, Math.min(1, dot))) * fsI; prev = d;
-            pe.gyro(w, 0, 0, ms);
+            double[] w = {0, 0, 0};
+            if (qPrev != null) { double[] dq = qmul(new double[]{-qPrev[0], -qPrev[1], -qPrev[2], qPrev[3]}, q); double sg = dq[3] < 0 ? -1 : 1; for (int c = 0; c < 3; c++) w[c] = 2 * sg * dq[c] / dtS; }
+            qPrev = q;
+            pe.gyro(w[0] + .01 * rnd.nextGaussian(), w[1] + .01 * rnd.nextGaussian(), w[2] + .01 * rnd.nextGaussian(), ms);
             pe.rotation(q[0], q[1], q[2], q[3], ms);
             if (k % 4 == 0) {
-                double ang = .45 + .15 * Math.sin(t / 3); POSE_NOW = ms;
+                double ang = .35; POSE_NOW = ms;
                 BufferedImage img = body(r, r.snapshot().wall + (frame * 70L) % 900, 0, ang);
-                int seg = t < 3 ? 0 : t < 7 ? 1 : t < 11 ? 2 : 3;
-                SAY = say[seg]; TALK = 0; BLINK = frame % 40 == 30 ? 1 : 0;
-                String act = pe.cadence > 0 ? pe.activity : "서 있어요";
+                String say = t < 2 ? "가만히 서 있는 중" : t < 6 ? "어? 왼쪽으로 돌았네요" : t < 9.5 ? "시계 보는 중이네요!" : t < 13.5 ? "앉았네요, 좀 쉬어요" : t < 16.5 ? "일어났다!" : t < 18.5 ? "점프!" : "같이 걷는 중!";
+                SAY = say; TALK = 0; BLINK = frame % 40 == 30 ? 1 : 0;
+                String act = pe.cadence > 0 ? pe.activity : pe.seated() ? "앉아 있어요" : "서 있어요";
+                String sub = (pe.event.isEmpty() ? "" : "감지: " + pe.event + " · ") + String.format(Locale.ROOT, "회전 %.0f°", Math.toDegrees(pe.bodyYaw));
                 List<Card> c2 = new ArrayList<>();
-                c2.add(new Card("자세", act, "", pe.cadence > 0 ? String.format(Locale.ROOT, "1초에 %.1f걸음", pe.cadence) : "팔 " + Math.round(Math.toDegrees(pe.forearmElevation)) + "°", null, -1, 0xff9ad0ff, 0));
+                c2.add(new Card("자세", act, "", sub, null, -1, 0xff9ad0ff, 0));
                 hud(img, c2, 0, 0, 0, r.meanConfidence(0));
                 ImageIO.write(round(img), "png", new File(out + String.format("/m%04d.png", frame++)));
+                if (k % 50 == 0) System.out.printf(Locale.ROOT, "t=%.0f event=%s seat=%s yaw=%.2f z=%.2f cad=%.2f%n", t, pe.event, pe.seated(), pe.bodyYaw, pe.zWrist, pe.cadence);
             }
         }
         System.out.println("motion frames " + frame + " cadence " + pe.cadence);

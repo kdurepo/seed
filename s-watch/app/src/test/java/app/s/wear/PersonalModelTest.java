@@ -114,4 +114,56 @@ public class PersonalModelTest {
         assertTrue("weight shift " + maxKneeDiff, maxKneeDiff > .1);
         assertTrue("breathing " + (maxChest - minChest), maxChest - minChest > .04);
     }
+
+    /** Vertical drop profile z(τ) = −h(1 − cos πτ)/2 over T seconds → specific force along "up" for a hanging left arm. */
+    static void feedVertical(PoseEstimator p, long t0, double seconds, double h, double T, double start) {
+        for (int i = 0; i <= seconds * 50; i++) {
+            double t = i / 50.0, tau = (t - start) / T, a = 0;
+            if (tau > 0 && tau < 1) a = h * Math.PI * Math.PI / (2 * T * T) * Math.cos(Math.PI * tau);
+            long ms = t0 + i * 20L;
+            p.accel(-(9.81 + a), .2, .3, ms); // device +x points to the hand = down
+            p.gyro(0, 0, 0, ms);
+            if (i % 5 == 0) p.rotations(ms);
+        }
+    }
+
+    /** Lowering the body by 0.4 m with the arm hanging is detected as sitting down, raising it again as standing up. */
+    @Test public void sitAndStandFromVerticalAcceleration() {
+        PoseEstimator p = new PoseEstimator();
+        feedVertical(p, 1000, 4, -.4, 1.0, 2);
+        assertEquals("앉기", p.event);
+        assertTrue(p.seated() || p.sitting > .7);
+        feedVertical(p, 6000, 4, .4, 1.0, 2);
+        assertEquals("일어서기", p.event);
+        assertTrue(p.sitting < .3);
+    }
+
+    /** Turning on the spot (rotation about the vertical, arm hanging) turns the whole body. */
+    @Test public void turningRotatesTheBody() {
+        PoseEstimator p = new PoseEstimator();
+        feedVertical(p, 1000, 2, 0, 1, 99);
+        for (int i = 0; i < 75; i++) { long ms = 3000 + i * 20L; p.accel(-9.81, .2, .3, ms); p.gyro(-1.0, 0, 0, ms); } // ω = 1 rad/s about "up" (−x)
+        assertEquals(1.5, p.bodyYaw, .2);
+        double[][] r = p.rotations(4600);
+        assertTrue(Math.abs(Math.atan2(r[BodyModel.PELVIS][2], r[BodyModel.PELVIS][8])) > 1.0);
+    }
+
+    /** Free fall (|a| ≪ g) followed by an impact is a jump; the root rises in the air. */
+    @Test public void jumpDetected() {
+        PoseEstimator p = new PoseEstimator();
+        feedVertical(p, 1000, 2, 0, 1, 99);
+        double maxRoot = 0;
+        for (int i = 0; i < 20; i++) { long ms = 3000 + i * 20L; p.accel(-.5, .1, .1, ms); p.rotations(ms); maxRoot = Math.max(maxRoot, p.rootOffset()); }
+        p.accel(-25, 0, 0, 3400); p.accel(-9.81, 0, 0, 3420);
+        assertEquals("점프", p.event);
+        assertTrue("root " + maxRoot, maxRoot > .1);
+    }
+
+    /** Lowering a raised arm also drops the wrist, but it must not be read as sitting down. */
+    @Test public void loweringArmIsNotSitting() {
+        PoseEstimator p = new PoseEstimator();
+        for (int i = 0; i < 100; i++) { long ms = 1000 + i * 20L; p.accel(0, .2, 9.81, ms); p.gyro(0, 0, 0, ms); if (i % 5 == 0) p.rotations(ms); }
+        feedVertical(p, 3000, 3, -.45, .8, .1);
+        assertNotEquals("앉기", p.event);
+    }
 }
