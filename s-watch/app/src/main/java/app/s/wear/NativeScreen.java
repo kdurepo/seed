@@ -215,7 +215,7 @@ final class NativeScreen extends View {
         if (!message.isEmpty() && System.currentTimeMillis() - messageAt < 4000) {
             p.setTextSize(s * .036f); p.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
             String m = message.length() > 22 ? message.substring(0, 21) + "…" : message;
-            float mw = Math.min(w * .74f, p.measureText(m) + s * .07f), my = h * .515f, mh = s * .068f;
+            float mw = Math.min(w * .74f, p.measureText(m) + s * .07f), my = h * .55f, mh = s * .06f;
             RectF mr = new RectF(cx - mw / 2, my, cx + mw / 2, my + mh);
             p.setColor(0xf2f4fffc); c.drawRoundRect(mr, mh / 2, mh / 2, p);
             Path tail = new Path(); tail.moveTo(cx - s * .02f, my + 1); tail.lineTo(cx + s * .005f, my - s * .025f); tail.lineTo(cx + s * .02f, my + 1); tail.close(); c.drawPath(tail, p);

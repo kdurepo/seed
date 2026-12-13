@@ -31,6 +31,16 @@ Layers (top-left button or voice `body_view`): whole-body, pulse field, ECG pote
 
 `BodyPINN` is a physics-informed network u_θ(x,y,z) (MLP 3‑24‑24‑1) trained continually on the watch with Adam. Its loss combines the KCL virtual sensors (weighted by posterior precision), the Laplace residual in source-free tissue (heart region excluded) and the insulated-skin Neumann condition ∂u/∂n = 0. That last condition is physics the equivalent-source fit does not impose. The PINN field is fused with the Kirchhoff–Helmholtz field by precision weighting in information form, so an untrained PINN adds nothing. Its quality comes from its own data and physics residuals. Weights persist with the personal model. Layer 5 shows the PINN field alone; the whole-body layer shows the fused field.
 
+### Whole-body motion that you can see (2.1)
+
+On the watch only the measured left arm moved visibly. The other joints moved by 0.01–0.03 rad, the legs were hidden behind the card bar, an undecided posture classifier rendered a half squat, and the pose refreshed only 2–3 times per second. Now:
+
+- measured: the left arm IK runs at up to 20 Hz and is smoothed every frame
+- coupled to the arm: the torso twists and leans with a reach (plus COM moment balance), the head follows the moving hand or looks at the watch, and the right arm is a damped pendulum driven by the torso
+- prior (not measured): breathing at the learned rate, postural sway, weight shifts between the legs, idle glances
+- posture uses hysteresis, so P(sit) near 0.5 shows standing, not a half squat
+- the camera frames the whole body above the card bar
+
 ### Character (2.0)
 
 The 3D body is now a character: an enlarged head with procedurally painted hair, eyes that blink, blush, and a mouth that smiles or moves while it talks. The head is enlarged only in the vertex shader; the physics mesh stays anatomical. Technical labels are replaced by plain words (나, 심장, 맥박, 숨, 또렷함, AI 예측). Each card has a short line the character says when you flip to it, and tapping the character makes it greet you. The bottom button is a microphone.

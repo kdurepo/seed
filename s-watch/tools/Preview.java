@@ -56,6 +56,7 @@ public class Preview {
         cards.add(new Card("피부 온도", "33.6", "", null, temp, -1, 0xff8fb8c8, -1).say("피부 온도 보는 중"));
         System.out.println("cards " + cards.size() + " vcg " + (s.vcgLoop != null) + " resp " + r.personal.respRate + " pinn " + r.pinn.steps);
         String mode = a.length > 2 ? a[2] : "stills";
+        if (mode.equals("motion")) { motion(r, cards, out); return; }
         long wall = s.wall;
         if (mode.equals("stills")) {
             for (int i = 0; i < cards.size(); i++) {
@@ -167,7 +168,7 @@ public class Preview {
         line(g, bx, by + br * .3f, bx, by + br * .5f, 0xffcff7ee, br * .1f);
         if (SAY != null && !SAY.isEmpty()) {
             g.setFont(font(s * .036f, true)); String m = SAY.length() > 22 ? SAY.substring(0, 21) + "…" : SAY;
-            float mw = Math.min(w * .74f, g.getFontMetrics().stringWidth(m) + s * .07f), my = h * .515f, mh = s * .068f;
+            float mw = Math.min(w * .74f, g.getFontMetrics().stringWidth(m) + s * .07f), my = h * .55f, mh = s * .06f;
             g.setColor(col(0xf2f4fffc)); g.fill(new RoundRectangle2D.Float(cx - mw / 2, my, mw, mh, mh, mh));
             Path2D t = new Path2D.Float(); t.moveTo(cx - s * .02f, my + 1); t.lineTo(cx + s * .005f, my - s * .025f); t.lineTo(cx + s * .02f, my + 1); t.closePath(); g.fill(t);
             text(g, m, cx, my + mh / 2 + s * .013f, s * .036f, 0xff12303a, true);
@@ -181,7 +182,7 @@ public class Preview {
         double k = HEAD_SCALE * ss(1.57, 1.62, p[1]);
         return new double[]{p[0] * (1 + k), 1.665 + (p[1] - 1.665) * (1 + k) + .05 * k / HEAD_SCALE, .012 + (p[2] - .012) * (1 + k)};
     }
-    static double HEAD_SCALE = .5; static String SAY = null;
+    static double HEAD_SCALE = .5; static String SAY = null; static long POSE_NOW = 0;
     static double BLINK = 0, SMILE = .7, TALK = 0;
     static double ss(double e0, double e1, double x) { double t = cl((x - e0) / (e1 - e0)); return t * t * (3 - 2 * t); }
     /** Character face + hair painted procedurally on the head (same formula as the GLSL in BodyGLView). */
@@ -218,10 +219,10 @@ public class Preview {
 
     static BufferedImage body(Reconstruction r, long now, int layer, double ang) {
         float[] f = new float[r.nv], c = new float[r.nv]; int mode = r.frame(now, layer, f, c);
-        float[] bones = new float[22 * 16]; double[][] rots = r.pose.rotations(now); PoseEstimator.skin(rots, r.pose.rootOffset(), bones);
+        float[] bones = new float[22 * 16]; double[][] rots = r.pose.rotations(POSE_NOW > 0 ? POSE_NOW : now); PoseEstimator.skin(rots, r.pose.rootOffset(), bones);
         int H = W; BufferedImage img = new BufferedImage(W, H, BufferedImage.TYPE_INT_RGB); double[] zb = new double[W * H]; Arrays.fill(zb, 1e9);
         for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { double rr = Math.hypot((x - W / 2.0) / (W / 2.0), (y - H / 2.0) / (H / 2.0) - .05); double tt = cl(rr / 1.05); int R = (int) (255 * (.085 + (.018 - .085) * tt)), G = (int) (255 * (.17 + (.03 - .17) * tt)), B = (int) (255 * (.2 + (.042 - .2) * tt)); img.setRGB(x, y, (R << 16) | (G << 8) | B); }
-        double dist = 6.1, el = .10, tx = 0, ty = .9; double ex = tx + dist * Math.sin(ang) * Math.cos(el), ey = ty + dist * Math.sin(el), ez = dist * Math.cos(ang) * Math.cos(el);
+        double dist = 7.7, el = .10, tx = 0, ty = .64; double ex = tx + dist * Math.sin(ang) * Math.cos(el), ey = ty + dist * Math.sin(el), ez = dist * Math.cos(ang) * Math.cos(el);
         double[] fw = {tx - ex, ty - ey, -ez}; double l = Lin.norm(fw); for (int i = 0; i < 3; i++) fw[i] /= l; double[] rt = BodyMesh.cross(fw, new double[]{0, 1, 0}); l = Lin.norm(rt); for (int i = 0; i < 3; i++) rt[i] /= l; double[] up = BodyMesh.cross(rt, fw);
         double focal = 1 / Math.tan(Math.toRadians(14));
         int nv = r.nv; double[][] P = new double[nv][], N = new double[nv][], S = new double[nv][], R = new double[nv][];
@@ -250,5 +251,63 @@ public class Preview {
                 double[] Hh = {L1[0] + V[0], L1[1] + V[1], L1[2] + V[2]}; l = Lin.norm(Hh); for (int i = 0; i < 3; i++) Hh[i] /= l; double spec = Math.pow(Math.max(Lin.dot(nn, Hh), 0), 40) * .2; double rim = Math.pow(1 - Math.max(Lin.dot(nn, V), 0), 3);
                 double[] rim3 = {.3, .8, .9}; int rgb = 0; for (int i = 0; i < 3; i++) { double cc2 = alb[i] * (amb[i] + .78 * wrap + back) + spec + rim * rim3[i] * .4; rgb = (rgb << 8) | (int) (255 * cl(cc2)); } img.setRGB(x, y, rgb); } }
         return img;
+    }
+
+    // ---------- simulated wrist IMU (left wrist) driving the real PoseEstimator ----------
+    static double[] quatFromTo(double[] d) { // rotation taking device x (1,0,0) to d, minimal twist
+        double[] x = {1, 0, 0}; double c = x[0] * d[0] + x[1] * d[1] + x[2] * d[2];
+        double[] ax = {x[1] * d[2] - x[2] * d[1], x[2] * d[0] - x[0] * d[2], x[0] * d[1] - x[1] * d[0]};
+        double w = 1 + c; if (w < 1e-6) return new double[]{0, 0, 1, 0};
+        double n = Math.sqrt(ax[0] * ax[0] + ax[1] * ax[1] + ax[2] * ax[2] + w * w);
+        return new double[]{ax[0] / n, ax[1] / n, ax[2] / n, w / n};
+    }
+    static double[] rotT(double[] q, double[] v) { // R^T v (world -> device)
+        double x = -q[0], y = -q[1], z = -q[2], w = q[3];
+        double[] t = {2 * (y * v[2] - z * v[1]), 2 * (z * v[0] - x * v[2]), 2 * (x * v[1] - y * v[0])};
+        return new double[]{v[0] + w * t[0] + (y * t[2] - z * t[1]), v[1] + w * t[1] + (z * t[0] - x * t[2]), v[2] + w * t[2] + (x * t[1] - y * t[0])};
+    }
+    static double[] dirOf(double el, double az) { return new double[]{Math.cos(el) * Math.cos(az), Math.cos(el) * Math.sin(az), Math.sin(el)}; }
+    static double lerp(double a, double b, double t) { t = cl(t); t = t * t * (3 - 2 * t); return a + (b - a) * t; }
+
+    /** world forearm direction (x = forward, y = left, z = up) for the scripted wearer at time t (s). */
+    static double[] script(double t) {
+        double el, az;
+        if (t < 3) { el = -1.45; az = 0; }
+        else if (t < 5) { el = lerp(-1.45, -.05, (t - 3) / 1.2); az = lerp(0, -.75, (t - 3) / 1.2); }          // raise to look at the watch
+        else if (t < 7) { el = -.05 + .03 * Math.sin(t * 3); az = -.75; }
+        else if (t < 9) { el = lerp(-.05, .55, (t - 7) / 1.2); az = lerp(-.75, 1.1, (t - 7) / 1.2); }           // reach out to the left
+        else if (t < 11) { el = lerp(.55, -1.45, (t - 9) / 1.3); az = lerp(1.1, 0, (t - 9) / 1.3); }           // drop the arm
+        else { el = -1.3; az = .38 * Math.sin(2 * Math.PI * .9 * (t - 11)); }                                    // walking arm swing
+        return dirOf(el, az);
+    }
+
+    static void motion(Reconstruction r, List<Card> cards, String out) throws Exception {
+        PoseEstimator pe = r.pose;
+        for (int i = 0; i < 5000; i++) pe.personal.heading(0, 1);
+        long t0 = 1_000_000; double fsI = 50; int frame = 0; double[] prev = script(0);
+        String[] say = {"팔 내리고 쉬는 중", "시계 보는 중이네요!", "저기 뭐가 있어요?", "같이 걷는 중!"};
+        for (int k = 0; k < (int) (17 * fsI); k++) {
+            double t = k / fsI; long ms = t0 + (long) (t * 1000);
+            double[] d = script(t), q = quatFromTo(d);
+            double[] g = rotT(q, new double[]{0, 0, 9.81});
+            double bounce = t > 11 ? 2.6 * Math.sin(2 * Math.PI * 1.8 * (t - 11)) : .05 * Math.sin(t * 7);
+            double[] acc = rotT(q, new double[]{0, 0, 9.81 + bounce});
+            pe.accel(acc[0], acc[1], acc[2], ms);
+            double dot = prev[0] * d[0] + prev[1] * d[1] + prev[2] * d[2]; double w = Math.acos(Math.max(-1, Math.min(1, dot))) * fsI; prev = d;
+            pe.gyro(w, 0, 0, ms);
+            pe.rotation(q[0], q[1], q[2], q[3], ms);
+            if (k % 4 == 0) {
+                double ang = .45 + .15 * Math.sin(t / 3); POSE_NOW = ms;
+                BufferedImage img = body(r, r.snapshot().wall + (frame * 70L) % 900, 0, ang);
+                int seg = t < 3 ? 0 : t < 7 ? 1 : t < 11 ? 2 : 3;
+                SAY = say[seg]; TALK = 0; BLINK = frame % 40 == 30 ? 1 : 0;
+                String act = pe.cadence > 0 ? pe.activity : "서 있어요";
+                List<Card> c2 = new ArrayList<>();
+                c2.add(new Card("자세", act, "", pe.cadence > 0 ? String.format(Locale.ROOT, "1초에 %.1f걸음", pe.cadence) : "팔 " + Math.round(Math.toDegrees(pe.forearmElevation)) + "°", null, -1, 0xff9ad0ff, 0));
+                hud(img, c2, 0, 0, 0, r.meanConfidence(0));
+                ImageIO.write(round(img), "png", new File(out + String.format("/m%04d.png", frame++)));
+            }
+        }
+        System.out.println("motion frames " + frame + " cadence " + pe.cadence);
     }
 }

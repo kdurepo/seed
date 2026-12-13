@@ -40,8 +40,8 @@ public class NativeActivity extends Activity implements SensorEventListener,Nati
   out.add(new NativeScreen.Card("me","지금 내 모습",Math.round(100*clear)+"","%","또렷하게 보이는 정도",null,clear,0xff8fe3d6,0).say(clear>.6?"지금 아주 잘 보여요!":clear>.3?"조금씩 또렷해지고 있어요":"나를 더 알려 줘요"));
   if(s.estimate!=null)out.add(new NativeScreen.Card("heart","심장",b,"bpm","",ecg.isEmpty()?null:physics.recent(ecg,700),s.electricMeanConf,0xffffc067,2).say(bpm>20?"두근두근, 1분에 "+b+"번":"심장 소리 듣는 중…"));
   if(!s.ppgSource.isEmpty())out.add(new NativeScreen.Card("pulse","맥박",b,"bpm","",ppg.isEmpty()?null:physics.recent(ppg,120),s.bloodMeanConf,0xffff7a7a,1).say("손목까지 피가 잘 오고 있어요"));
-  PoseEstimator pe=r.pose;String act=pe.cadence>0?pe.activity:(pe.sitting>.5?"앉아 있어요":"서 있어요");
-  out.add(new NativeScreen.Card("pose","자세",act,"",pe.cadence>0?String.format(Locale.ROOT,"1초에 %.1f걸음",pe.cadence):"",null,-1,0xff9ad0ff,0).say(pe.cadence>0?"같이 걷는 중!":pe.sitting>.5?"잠깐 쉬는 중이네요":"똑바로 서 있네요"));
+  PoseEstimator pe=r.pose;String act=pe.cadence>0?pe.activity:(pe.seated()?"앉아 있어요":"서 있어요");
+  out.add(new NativeScreen.Card("pose","자세",act,"",pe.cadence>0?String.format(Locale.ROOT,"1초에 %.1f걸음",pe.cadence):"",null,-1,0xff9ad0ff,0).say(pe.cadence>0?"같이 걷는 중!":pe.seated()?"잠깐 쉬는 중이네요":"똑바로 서 있네요"));
   if(r.personal.respUpdates>0){String br=String.format(Locale.ROOT,"%.0f",r.personal.respRate);out.add(new NativeScreen.Card("breath","숨",br,"번/분","",null,-1,0xff7fd6ff,1).say("후~ 1분에 "+br+"번 숨 쉬어요"));}
   out.add(new NativeScreen.Card("learn","나를 알아가는 중",Math.round(100*r.personal.progress())+"","%","",null,r.personal.progress(),0xff7cf0c2,3).say("당신 몸을 "+Math.round(100*r.personal.progress())+"% 알게 됐어요"));
   synchronized(r.pinn){if(r.pinn.steps>0)out.add(new NativeScreen.Card("ai","AI 공부",Math.round(100*r.pinn.quality())+"","%","",null,r.pinn.quality(),0xffb69cff,4).say("AI가 열심히 배우는 중이에요"));}

@@ -84,4 +84,34 @@ public class PersonalModelTest {
         r.update(null, "", ppg, "PPG/GREEN", 72, null, false);
         assertTrue(r.snapshot().bloodMeanConf > before);
     }
+
+    /** A measured sideways reach moves the rest of the body: torso twists, head follows the moving hand, right arm swings. */
+    @Test public void wholeBodyFollowsArm() {
+        PoseEstimator p = new PoseEstimator();
+        p.shoulderFlex = 1.3; p.shoulderAbd = .9; p.elbowFlex = .1;
+        for (int i = 0; i < 12; i++) p.gyro(2, 0, 0, i * 20);
+        double maxTwist = 0, maxNeck = 0, maxRArm = 0;
+        for (int k = 0; k < 90; k++) {
+            double[][] r = p.rotations(1000 + k * 33L);
+            maxTwist = Math.max(maxTwist, Math.abs(Math.atan2(r[BodyModel.SPINE][2], r[BodyModel.SPINE][8])));
+            maxNeck = Math.max(maxNeck, Math.abs(Math.atan2(r[BodyModel.NECK][2], r[BodyModel.NECK][8])));
+            maxRArm = Math.max(maxRArm, Math.abs(Math.atan2(r[BodyModel.R_SH][7], r[BodyModel.R_SH][8])));
+        }
+        assertTrue("torso twist " + maxTwist, maxTwist > .08);
+        assertTrue("head yaw " + maxNeck, maxNeck > .1);
+        assertTrue("right arm swing " + maxRArm, maxRArm > .03);
+    }
+
+    /** Standing still is not frozen: weight shifts between the legs and the chest breathes (labelled prior). */
+    @Test public void idleBodyIsAlive() {
+        PoseEstimator p = new PoseEstimator();
+        double maxKneeDiff = 0, minChest = 1e9, maxChest = -1e9;
+        for (int k = 0; k < 400; k++) {
+            double[][] r = p.rotations(1000 + k * 50L);
+            maxKneeDiff = Math.max(maxKneeDiff, Math.abs(Math.atan2(r[BodyModel.L_KN][7], r[BodyModel.L_KN][8]) - Math.atan2(r[BodyModel.R_KN][7], r[BodyModel.R_KN][8])));
+            double c = Math.atan2(r[BodyModel.CHEST][7], r[BodyModel.CHEST][8]); minChest = Math.min(minChest, c); maxChest = Math.max(maxChest, c);
+        }
+        assertTrue("weight shift " + maxKneeDiff, maxKneeDiff > .1);
+        assertTrue("breathing " + (maxChest - minChest), maxChest - minChest > .04);
+    }
 }

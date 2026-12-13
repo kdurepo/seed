@@ -150,8 +150,8 @@ final class BodyGLView extends GLSurfaceView implements GLSurfaceView.Renderer {
         if (uploaded != r.nv) upload(r.mesh);
         // camera
         float zoom = hud.zoom, angle = hud.angle;
-        float tx = hud.focusX * .64f, ty = .90f + hud.focusY * .90f;
-        float dist = 6.1f / Math.max(.6f, zoom);
+        float tx = hud.focusX * .64f, ty = .64f + hud.focusY * .90f + .26f * Math.min(1, Math.max(0, hud.zoom - 1)); // frame the whole body above the card bar
+        float dist = 7.7f / Math.max(.6f, zoom);
         float el = .10f;
         float ex = tx + dist * (float) (Math.sin(angle) * Math.cos(el)), ey = ty + dist * (float) Math.sin(el), ez = dist * (float) (Math.cos(angle) * Math.cos(el));
         Matrix.setLookAtM(view, 0, ex, ey, ez, tx, ty, 0, 0, 1, 0);

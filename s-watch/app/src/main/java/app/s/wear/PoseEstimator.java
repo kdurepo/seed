@@ -194,8 +194,38 @@ final class PoseEstimator {
         sitting += .1 * (p - sitting);
     }
 
-    /** Local joint rotations (3x3 row-major) for every joint at time t. */
+    // ---- whole-body motion state (smoothed IK, secondary dynamics) ----
+    private long lastRot, lastPoseUpdate;
+    private final double[] sm = {.05, .12, 0, .25};
+    private double smHeadingX, smTwist, smLook, attention, seat;
+    private double rArmX, rArmXv, rArmZ = .12, rArmZv; // right-arm pendulum (sagittal, lateral) driven by the torso
+
+    /** Recent wrist angular speed (rad/s), used as "attention" on the arm. */
+    private double gyroRecent() {
+        int k = Math.min(gyroCount, 12); if (k == 0) return 0;
+        double s = 0; for (int i = 0; i < k; i++) s += gyroMag[(gyroHead - 1 - i + gyroMag.length) % gyroMag.length];
+        return s / k;
+    }
+
+    /**
+     * Local joint rotations (3x3 row-major) for every joint at time t (call every frame).
+     *  measured : left arm (IMU inverse kinematics, refreshed here at up to 20 Hz and smoothed)
+     *  coupled  : torso twist and lean that follow the measured arm (reach synergy + COM moment balance), head attention
+     *             towards the hand, right arm as a damped pendulum driven by the torso, legs shifting weight under the COM
+     *  prior    : breathing at the learned rate, postural sway, idle weight shifts and glances (clearly not measured)
+     */
     synchronized double[][] rotations(long now) {
+        if (hasGravity && now - lastPoseUpdate > 50) { lastPoseUpdate = now; update(now); }
+        boolean first = lastRot == 0;
+        double dt = first ? 0 : clamp((now - lastRot) / 1000.0, 0, .1);
+        if (now > lastRot) lastRot = now;
+        double a = 1 - Math.exp(-dt / .12);
+        double[] tgt = {shoulderFlex, shoulderAbd, humeralRot, elbowFlex};
+        if (first) System.arraycopy(tgt, 0, sm, 0, 4); else for (int k = 0; k < 4; k++) sm[k] += a * (tgt[k] - sm[k]);
+        double tsec = now / 1000.0;
+        // shown posture: hysteresis so an undecided classifier (P≈0.5) never renders a half squat
+        boolean sitNow = cadence <= 0 && (sitting > .7 || (seat > .5 && sitting > .45));
+        seat = first ? (sitNow ? 1 : 0) : seat + (1 - Math.exp(-dt / .6)) * ((sitNow ? 1 : 0) - seat);
         double[][] r = new double[BodyModel.JOINTS][];
         for (int j = 0; j < r.length; j++) r[j] = identity();
         double stride = 0, gaitAmp = 0;
@@ -204,40 +234,78 @@ final class PoseEstimator {
             gaitAmp = personal.legAmplitude() * (activity.equals("달리기") ? 1.6 : 1);
         }
         double breath = Math.sin(2 * Math.PI * (now / 60000.0) * personal.respRate);
-        // left arm (IMU inverse kinematics)
-        r[BodyModel.L_SH] = mul(mul(rotXm(-shoulderFlex), rotZm(shoulderAbd + .015 * breath)), rotYm(humeralRot));
-        r[BodyModel.L_EL] = rotXm(-elbowFlex);
-        // right arm: gait swing (learned amplitude), relaxed otherwise
-        double swing = cadence > 0 ? personal.armSwing * Math.sin(stride) : .03 * Math.sin(now / 2300.0);
-        r[BodyModel.R_SH] = mul(rotXm(-swing), rotZm(-.12 - .015 * breath));
-        r[BodyModel.R_EL] = rotXm(-(.25 + (cadence > 0 ? .3 + .2 * Math.max(0, Math.sin(stride)) : .5 * sitting)));
-        // legs: gait or posture
-        double hipL, hipR, kneeL, kneeR;
+        // ---------- measured: left arm ----------
+        r[BodyModel.L_SH] = mul(mul(rotXm(-sm[0]), rotZm(sm[1] + .02 * breath)), rotYm(sm[2]));
+        r[BodyModel.L_EL] = rotXm(-sm[3]);
+        double[] hand = direction(sm); // forearm direction in the body frame (x left, y up, z forward)
+        // ---------- coupled: torso follows the arm ----------
+        double reach = clamp(Math.hypot(hand[0], hand[2]), 0, 1) * clamp(sm[0] / 1.2 + sm[1] / 1.4, 0, 1);
+        double twistTarget = (cadence > 0 ? -.12 * Math.sin(stride) : 0) + .45 * hand[0] * reach; // rotate towards a sideways reach
+        double headingTarget = hand[0] * reach;
+        double ka = first ? 1 : 1 - Math.exp(-dt / .25);
+        double prevTwist = smTwist;
+        smTwist += ka * (twistTarget - smTwist); smHeadingX += ka * (headingTarget - smHeadingX);
+        double twistAcc = dt > 0 ? (smTwist - prevTwist) / dt : 0;
+        attention += (first ? 1 : 1 - Math.exp(-dt / .6)) * (clamp(gyroRecent() / 1.5, 0, 1) - attention);
+        smLook += ka * (watchCheck - smLook);
+        // idle priors: weight shift every ~10 s, postural sway ~0.2 Hz
+        double shift = Math.sin(2 * Math.PI * tsec / 10.7) + .35 * Math.sin(2 * Math.PI * tsec / 4.3 + 1.3);
+        double stand = (1 - seat) * (cadence > 0 ? 0 : 1);
+        double sway = .012 * Math.sin(2 * Math.PI * .21 * tsec) * stand;
+        // ---------- legs ----------
+        double hipL, hipR, kneeL, kneeR, hipAbL = 0, hipAbR = 0;
         if (cadence > 0) {
             hipL = gaitAmp * Math.sin(stride); hipR = gaitAmp * Math.sin(stride + Math.PI);
             kneeL = gaitAmp * 1.3 * Math.max(0, Math.sin(stride - 1.2)) + .05;
             kneeR = gaitAmp * 1.3 * Math.max(0, Math.sin(stride + Math.PI - 1.2)) + .05;
         } else {
-            hipL = hipR = 1.5 * sitting; kneeL = kneeR = .03 + 1.5 * sitting;
+            hipL = hipR = 1.5 * seat; kneeL = kneeR = .03 + 1.5 * seat;
+            double w = .5 + .5 * clamp(shift / 1.2, -1, 1);           // 1 = weight on the left leg
+            kneeL += stand * .16 * (1 - w); kneeR += stand * .16 * w;    // unloaded leg relaxes
+            hipL += stand * .08 * (1 - w); hipR += stand * .08 * w;
+            hipAbL = stand * .05 * (w - .5); hipAbR = stand * .05 * (w - .5);
         }
-        r[BodyModel.L_HIP] = rotXm(-hipL); r[BodyModel.R_HIP] = rotXm(-hipR);
+        r[BodyModel.PELVIS] = mul(rotZm(stand * .045 * (clamp(shift / 1.2, -1, 1))), rotXm(sway));
+        r[BodyModel.L_HIP] = mul(rotZm(-r_z(r[BodyModel.PELVIS]) + hipAbL), rotXm(-hipL - sway));
+        r[BodyModel.R_HIP] = mul(rotZm(-r_z(r[BodyModel.PELVIS]) + hipAbR), rotXm(-hipR - sway));
         r[BodyModel.L_KN] = rotXm(kneeL); r[BodyModel.R_KN] = rotXm(kneeR);
-        // ankles keep the feet flat-ish
         r[BodyModel.L_AN] = rotXm(-(kneeL - hipL) * .3); r[BodyModel.R_AN] = rotXm(-(kneeR - hipR) * .3);
-        // torso: moment balance of the centre of mass over the feet + breathing + gait counter-rotation
+        // ---------- right arm: damped pendulum hanging from the moving torso ----------
+        double swingTarget = cadence > 0 ? personal.armSwing * Math.sin(stride) : -.25 * smTwist;
+        double abdTarget = .12 + .25 * Math.max(0, -smHeadingX) + .04 * breath;
+        if (dt > 0) {
+            double w0 = 2 * Math.PI * .9, z = .22;
+            double ax = -w0 * w0 * (rArmX - swingTarget) - 2 * z * w0 * rArmXv - .35 * twistAcc;
+            rArmXv += ax * dt; rArmX += rArmXv * dt;
+            double az = -w0 * w0 * (rArmZ - abdTarget) - 2 * z * w0 * rArmZv;
+            rArmZv += az * dt; rArmZ += rArmZv * dt;
+            rArmX = clamp(rArmX, -1.2, 1.2); rArmZ = clamp(rArmZ, 0, 1.2);
+        } else if (first) { rArmX = swingTarget; rArmZ = abdTarget; }
+        r[BodyModel.R_SH] = mul(rotXm(-rArmX), rotZm(-rArmZ - .02 * breath));
+        r[BodyModel.R_EL] = rotXm(-(.25 + (cadence > 0 ? .3 + .2 * Math.max(0, Math.sin(stride)) : .5 * seat + .1 * Math.max(0, rArmX))));
+        // ---------- torso: COM moment balance + reach lean + breathing ----------
         double[] com = centreOfMass(r, rootOffset());
         double h = .45;
-        double leanSide = .7 * com[0] / h, leanFwd = -.7 * (com[2] - .01) / h * (sitting > .5 ? .2 : 1); // counter-moment: lean away from the shifted mass
-        double twist = cadence > 0 ? -.12 * Math.sin(stride) : 0;
-        r[BodyModel.SPINE] = mul(mul(rotZm(leanSide + .01 * Math.sin(now / 1900.0)), rotXm(leanFwd - .01 * breath)), rotYm(twist));
-        r[BodyModel.CHEST] = rotXm(-.012 * breath);
-        // head: look at the watch when it is turned up
-        double look = watchCheck;
-        r[BodyModel.NECK] = mul(rotXm(.38 * look), rotYm(.32 * look - twist * .6));
+        double leanSide = .7 * com[0] / h + .15 * Math.max(0, sm[1] - 1.2); // rotZ(+) bends towards -x (right), away from the raised left arm
+        double leanFwd = -.7 * (com[2] - .01) / h * (seat > .5 ? .2 : 1) + .12 * reach * Math.max(0, hand[2]) - .05 * Math.max(0, hand[1]) * reach;
+        r[BodyModel.SPINE] = mul(mul(rotZm(leanSide - .6 * r_z(r[BodyModel.PELVIS])), rotXm(leanFwd - .018 * breath - sway)), rotYm(smTwist * .6));
+        r[BodyModel.CHEST] = mul(rotXm(-.035 * breath), rotYm(smTwist * .4));
+        // ---------- head: look at the watch / the moving hand, otherwise idle glances ----------
+        double idleYaw = .12 * Math.sin(2 * Math.PI * tsec / 7.3) * Math.max(0, Math.sin(2 * Math.PI * tsec / 17.0));
+        double idlePitch = .04 * Math.sin(2 * Math.PI * tsec / 5.1);
+        double look = smLook, att = attention * (1 - look);
+        double yaw = .32 * look + att * .55 * smHeadingX + (1 - look) * (1 - att) * idleYaw - smTwist * .5;
+        double pitch = .38 * look + att * .3 * Math.max(0, -hand[1]) * reach + (1 - look) * idlePitch;
+        r[BodyModel.NECK] = mul(rotXm(pitch), rotYm(yaw));
         return r;
     }
 
-    synchronized double rootOffset() { return -.44 * sitting; }
+    private static double r_z(double[] m) { return Math.atan2(m[3], m[0]); }
+
+    synchronized double rootOffset() { return -.44 * seat; }
+
+    /** Posture as shown (with hysteresis). */
+    synchronized boolean seated() { return seat > .5; }
 
     /** Centre of mass (world) for the given local rotations. */
     static double[] centreOfMass(double[][] local, double rootY) {
