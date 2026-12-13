@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>S</title>
+<script src="strings.js"></script>
+<script src="buddy.js"></script>
+<style>
+:root{--bg:#06090c;--card:#141b22;--card2:#1c252e;--fg:#eef4f3;--dim:#8c9ba3;--mint:#8fe3d6;--lav:#c6b6ff;--peach:#ffd08a;--red:#ff8a8a;--green:#86e8bf}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{background:var(--bg);color:var(--fg);font-family:"Pretendard","Noto Sans KR",system-ui,sans-serif;height:100%;overflow:hidden}
+#app{position:absolute;inset:0;overflow-y:auto;padding:9% 11% 24%;scrollbar-width:none}
+#app::-webkit-scrollbar{display:none}
+.hero{display:flex;flex-direction:column;align-items:center}
+.hero .buddy{width:96px;height:96px}
+.hero .buddy.sm{width:74px;height:74px}
+h1{font-size:16px;font-weight:800;text-align:center;margin-top:2px}
+.say{font-size:12px;color:var(--dim);text-align:center;margin-top:2px;line-height:1.45;display:flex;gap:4px;align-items:center;justify-content:center;flex-wrap:wrap}
+.say.ok{color:var(--green)}
+.card{display:flex;align-items:center;gap:10px;background:var(--card);border-radius:22px;padding:9px 12px;margin-top:8px}
+.card:active{background:var(--card2)}
+.card.ask{background:#1e1a30}
+.card>.ic{color:var(--dim);flex:none}
+.av{width:38px;height:38px;flex:none;position:relative}
+.av .buddy{width:38px;height:38px}
+.pip{position:absolute;right:0;bottom:1px;width:10px;height:10px;border-radius:50%;border:2px solid var(--card);background:#5d6b72}
+.pip.on{background:var(--green)}.pip.busy{background:var(--peach)}.pip.pending{background:var(--lav)}.pip.blocked{background:var(--red)}
+.grow{flex:1;min-width:0}
+.name{font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta{font-size:11px;color:var(--dim);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:4px}
+.meta .ic{flex:none}
+.btns{display:flex;gap:6px;margin-top:8px}
+button{font:inherit;border:0;border-radius:99px;padding:10px 12px;font-size:12.5px;font-weight:800;background:var(--card2);color:var(--fg);flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+button:active{filter:brightness(1.25)}
+button.pri{background:var(--mint);color:#082621}
+button.warn{background:#2e1a1d;color:var(--red)}
+button.ok{background:#163528;color:var(--green)}
+.big{width:100%;padding:13px;margin-top:10px;font-size:14px;border-radius:24px}
+.sec{font-size:11px;color:var(--dim);font-weight:700;margin:14px 6px 0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+.tool{background:var(--card);border-radius:18px;padding:10px 6px 8px;text-align:center;font-size:11.5px;display:flex;flex-direction:column;align-items:center;gap:4px}
+.tool .ic{color:var(--mint)}
+.tool:active{background:var(--card2)}
+.task{background:var(--card);border-radius:18px;padding:10px 12px;margin-top:8px}
+.task .t{font-size:12.5px;font-weight:700}
+.step{font-size:11px;color:var(--dim);padding:3px 0 3px 9px;border-left:2px solid #2a3640;margin:3px 0 0 4px;word-break:break-all}
+.step.tool{border-color:var(--lav);color:#d4c9ff}.step.done{border-color:var(--green);color:var(--fg)}.step.error{border-color:var(--red);color:var(--red)}
+.state{font-size:10px;font-weight:800;border-radius:99px;padding:1px 7px;background:#26343c}
+.state.running{background:#3a2d12;color:var(--peach)}.state.done{background:#163528;color:var(--green)}.state.error{background:#3a1f22;color:var(--red)}
+.empty{font-size:12px;color:var(--dim);text-align:center;margin-top:12px;line-height:1.6;white-space:pre-line}
+.toggle{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--card);border-radius:20px;padding:10px 12px;margin-top:8px;font-size:12.5px}
+.sw{width:40px;height:23px;border-radius:99px;background:#33414a;position:relative;flex:none}
+.sw::after{content:"";position:absolute;left:3px;top:3px;width:17px;height:17px;border-radius:50%;background:#a8b9bd;transition:.2s}
+.sw.on{background:#2f8f82}.sw.on::after{left:20px;background:var(--mint)}
+#mic{position:fixed;left:50%;bottom:4%;transform:translateX(-50%);width:56px;height:56px;border-radius:50%;padding:0;flex:none;color:#082621;background:radial-gradient(circle at 35% 30%,#c9fff6,var(--mint) 55%,#4fb8a8);box-shadow:0 0 0 4px #0b1f1d}
+#mic.listen{background:radial-gradient(circle at 35% 30%,#ffd9de,#ff9aa8 55%,#e46c7d);animation:ring 1s infinite}
+@keyframes ring{50%{box-shadow:0 0 0 10px #ff9aa833}}
+#toast{position:fixed;left:13%;right:13%;top:38%;background:var(--card2);border-radius:22px;padding:12px;font-size:12.5px;text-align:center;opacity:0;pointer-events:none;transition:.25s}
+#toast.show{opacity:1}
+.sheet{position:fixed;inset:0;background:#06090cf4;display:none;flex-direction:column;align-items:center;justify-content:center;padding:13%;text-align:center}
+.sheet.show{display:flex}
+.sheet .buddy{width:64px;height:64px}
+.sheet>.ic{color:var(--mint)}
+.sheet .q{font-size:14.5px;font-weight:700;line-height:1.45;margin:6px 0 2px}
+.targets{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;margin-top:8px}
+.targets button{flex:none;padding:5px 10px 5px 5px;gap:4px}
+.targets button .buddy{width:22px;height:22px}
+.targets button.sel{background:var(--mint);color:#082621}
+textarea{width:100%;background:var(--card);color:var(--fg);border:0;border-radius:16px;padding:9px;font:inherit;font-size:13px;resize:none;margin-top:6px;outline:0}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<button id="mic"></button>
+<div id="toast"></div>
+<div class="sheet" id="sheet"></div>
+<script>
+const B=window.Buddy,I=B.icon;
+let S={nodes:[],tasks:[],ai:{}},view={page:'home'},sendTo=null,draft='',listening=false;
+let H=window.SHub;
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const pip=n=>n.status==='pending'?'pending':n.status==='blocked'?'blocked':n.busy?'busy':n.online?'on':'';
+const mood=n=>n.status==='blocked'?'sad':n.status==='pending'?'idle':n.busy?'think':n.online?'idle':'sleep';
+function metaLine(n){
+  if(n.status==='pending')return esc(t('w_pending'));
+  if(n.status==='blocked')return esc(t('w_blocked'));
+  const p=[esc(t(n.online?(n.busy?'w_busy':'w_online'):'w_offline'))];
+  if(n.battery!=null&&n.battery>=0)p.push(I('battery',12)+n.battery+'%');
+  if(n.workspace)p.push(I('folder',12)+esc(n.workspace.split(/[\\/]/).pop()));
+  return p.join(' · ');
+}
+function render(){
+  const a=$('#app');
+  $('#mic').innerHTML=I('mic',24);
+  if(view.page==='home'){
+    const pend=S.nodes.filter(n=>n.status==='pending'),busy=S.nodes.some(n=>n.busy);
+    let h=`<div class="hero">${B.buddy('jarvis',listening?'listen':!S.ai.ready?'sleep':busy?'think':'happy')}<h1>${t('w_title')}</h1><div class="say ${S.ai.ready?'ok':''}">${t(S.ai.ready?'w_ready':'w_need_llm')}</div></div>`;
+    for(const n of pend)h+=`<div class="card ask"><div class="av">${B.buddy(n.kind,'idle')}<span class="pip pending"></span></div><div class="grow"><div class="name">${esc(n.name)}</div><div class="meta">${t('w_new')}</div></div></div><div class="btns"><button class="ok" onclick="H.approve('${n.id}')">${I('check',15)}${t('w_approve')}</button><button class="warn" onclick="H.block('${n.id}')">${I('x',15)}${t('w_block')}</button></div>`;
+    h+=`<div class="card" onclick="openNode('jarvis')"><div class="av">${B.buddy('jarvis','idle',{cls:'still'})}</div><div class="grow"><div class="name">${t('jarvis')}</div><div class="meta">${t('w_jarvis_sub')}</div></div>${I('chevron',16)}</div>`;
+    for(const n of S.nodes.filter(n=>n.status!=='pending'))h+=`<div class="card" onclick="openNode('${n.id}')"><div class="av">${B.buddy(n.kind,mood(n),{cls:'still'})}<span class="pip ${pip(n)}"></span></div><div class="grow"><div class="name">${esc(n.name)}</div><div class="meta">${metaLine(n)}</div></div>${I('chevron',16)}</div>`;
+    if(!S.nodes.length)h+=`<div class="empty">${esc(t('w_empty'))}</div>`;
+    const run=S.tasks.filter(x=>x.state==='running');
+    if(run.length){h+=`<div class="sec">${t('w_running')}</div>`;for(const x of run)h+=taskCard(x,true)}
+    h+=`<div class="sec">${t('w_settings')}</div><div class="toggle" onclick="H.remember(${!S.ai.remember})"><span>${t('w_remember')}<br><span class="meta">${t('w_remember_sub')}</span></span><span class="sw ${S.ai.remember?'on':''}"></span></div>`;
+    a.innerHTML=h;
+  }else if(view.id==='jarvis'){
+    a.innerHTML=`<div class="hero">${B.buddy('jarvis',listening?'listen':'happy')}<h1>${t('jarvis')}</h1><div class="say">${t('w_jarvis_hero')}</div></div><button class="big pri" onclick="startSend('jarvis')">${I('mic',17)}${t('w_say')}</button><button class="big" onclick="typeSend('jarvis')">${I('keyboard',17)}${t('w_type')}</button><div class="sec">${t('w_recent')}</div>${S.tasks.slice(0,4).map(x=>taskCard(x,true)).join('')||`<div class="empty">${t('w_none')}</div>`}`;
+  }else{
+    const n=S.nodes.find(x=>x.id===view.id);if(!n){view={page:'home'};return render()}
+    const tasks=S.tasks.filter(x=>x.node===n.id);
+    let h=`<div class="hero">${B.buddy(n.kind,listening?'listen':mood(n),{cls:'sm'})}<h1>${esc(n.name)}</h1><div class="say">${metaLine(n)}</div></div>`;
+    if(n.status==='approved'){
+      h+=`<button class="big pri" onclick="startSend('${n.id}')">${I('mic',17)}${t('w_send')}</button>`;
+      if(n.busy)h+=`<button class="big warn" onclick="H.stop('${n.id}')">${I('stop',16)}${t('w_stop_now')}</button>`;
+      if((n.tools||[]).length){h+=`<div class="sec">${t('w_controls')}</div><div class="grid">`;for(const x of n.tools.slice(0,12))h+=`<div class="tool" onclick="tap('${n.id}','${esc(x.name)}')">${I(x.name,22)}${esc(x.label||x.name)}</div>`;h+=`</div>`}
+      if(n.mcp&&n.mcp.length)h+=`<div class="sec">${t('w_mcp')}</div><div class="card">${I('plug',18)}<div class="meta">${n.mcp.map(esc).join(' · ')}</div></div>`;
+      h+=`<div class="sec">${t('w_tasks')}</div>`+(tasks.slice(0,3).map(x=>taskCard(x)).join('')||`<div class="empty">${t('w_no_tasks')}</div>`);
+      h+=`<div class="sec">${t('w_manage')}</div><div class="toggle" onclick="H.shareAi('${n.id}',${!n.shareAi})"><span>${t('w_share_ai')}</span><span class="sw ${n.shareAi?'on':''}"></span></div><div class="btns"><button onclick="typeSend('${n.id}')">${I('keyboard',15)}${t('w_type_send')}</button><button class="warn" onclick="H.block('${n.id}')">${t('w_block')}</button></div>`;
+    }else if(n.status==='blocked')h+=`<div class="btns" style="margin-top:14px"><button class="ok" onclick="H.approve('${n.id}')">${t('w_allow_again')}</button><button class="warn" onclick="H.forget('${n.id}');back()">${t('w_forget')}</button></div>`;
+    else h+=`<div class="btns" style="margin-top:14px"><button class="ok" onclick="H.approve('${n.id}')">${I('check',15)}${t('w_approve')}</button><button class="warn" onclick="H.block('${n.id}')">${t('w_block')}</button></div>`;
+    a.innerHTML=h;
+  }
+}
+function taskCard(x,owner){
+  const st={running:'t_running',done:'t_done',error:'t_error',stopped:'t_stopped'}[x.state]||'t_unknown';
+  const steps=(x.steps||[]).filter(s=>s.kind!=='start').slice(-3);
+  return `<div class="task"><div class="t">${owner?esc(x.nodeName)+' · ':''}${esc(x.text).slice(0,70)}</div><div class="meta"><span class="state ${x.state}">${t(st)}</span></div>${x.state==='running'?steps.map(s=>`<div class="step ${s.kind}">${esc(s.text).slice(0,90)}</div>`).join(''):x.result?`<div class="step ${x.state}">${esc(x.result).slice(0,140)}</div>`:''}</div>`;
+}
+function openNode(id){view={page:'node',id};render();$('#app').scrollTop=0}
+function back(){if(view.page!=='home'){view={page:'home'};render();return true}return false}
+window.hubBack=()=>{if($('#sheet').classList.contains('show')){closeSheet();return true}return back()};
+function tap(id,name){
+  const n=S.nodes.find(x=>x.id===id),x=(n.tools||[]).find(y=>y.name===name);
+  const req=(x&&x.parameters&&x.parameters.required)||[];
+  if(!req.length){H.call(id,name,'{}');toast(t('w_running_tool'));return}
+  sheet(`${I(name,28)}<div class="q">${esc(x.label||name)}</div><div class="meta">${esc(x.description||'')}</div><textarea id="argText" rows="2" placeholder="${esc(req.join(', '))}"></textarea><div class="btns" style="width:100%"><button onclick="closeSheet()">${t('w_cancel')}</button><button class="pri" onclick="callWith('${id}','${esc(name)}','${esc(req[0])}')">${t('w_run')}</button></div>`);
+}
+function callWith(id,name,key){const v=$('#argText').value.trim();closeSheet();let args={};try{args=JSON.parse(v)}catch(e){args[key]=/^\d+(\.\d+)?$/.test(v)?Number(v):v}H.call(id,name,JSON.stringify(args));toast(t('w_running_tool'))}
+function startSend(id){sendTo=id||(view.page==='node'?view.id:null);draft='';H.listen()}
+function typeSend(id){sendTo=id;confirmSend('',true)}
+window.hubListening=on=>{listening=on;$('#mic').classList.toggle('listen',on);if(!$('#sheet').classList.contains('show'))render()};
+window.hubVoice=(text,err)=>{window.hubListening(false);if(err){toast(err);return}if(!text)return;confirmSend(text,false)};
+function confirmSend(text,typing){
+  draft=text;
+  const opts=[{id:'jarvis',name:t('jarvis'),kind:'jarvis'}].concat(S.nodes.filter(n=>n.status==='approved').map(n=>({id:n.id,name:n.name,kind:n.kind})));
+  if(!sendTo)sendTo='jarvis';
+  const k=(opts.find(o=>o.id===sendTo)||opts[0]).kind;
+  sheet(`<span id="sb">${B.buddy(k,'happy')}</span><div class="meta" style="margin-top:4px">${t('w_send_title')}</div>${typing?`<textarea id="draft" rows="3" placeholder="${esc(t('w_draft_ph'))}"></textarea>`:`<div class="q">“${esc(text)}”</div>`}<div class="targets">${opts.map(o=>`<button class="${o.id===sendTo?'sel':''}" onclick="pick('${o.id}','${o.kind}',this)">${B.buddy(o.kind,'idle',{cls:'still'})}${esc(o.name)}</button>`).join('')}</div><div class="btns" style="width:100%;margin-top:12px"><button onclick="closeSheet()">${t('w_cancel')}</button><button class="pri" onclick="doSend()">${I('send',15)}${t('w_go')}</button></div>`);
+}
+function pick(id,kind,el){sendTo=id;document.querySelectorAll('.targets button').forEach(b=>b.classList.remove('sel'));el.classList.add('sel');$('#sb').innerHTML=B.buddy(kind,'happy')}
+function doSend(){const d=$('#draft');const text=d?d.value.trim():draft;closeSheet();if(!text)return;H.send(sendTo||'jarvis',text);toast(t(sendTo==='jarvis'?'w_thinking':'w_sending'))}
+function sheet(h){const s=$('#sheet');s.innerHTML=h;s.classList.add('show')}
+function closeSheet(){$('#sheet').classList.remove('show')}
+let tt;function toast(m){const x=$('#toast');x.textContent=m;x.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>x.classList.remove('show'),3200)}
+$('#mic').onclick=()=>startSend();
+window.hubToast=toast;
+window.hubUpdate=s=>{S=s;if(!$('#sheet').classList.contains('show'))render()};
+if(H){S=JSON.parse(H.state());render()}
+else{ // off-device preview
+  const q=new URLSearchParams(location.search),sc=document.createElement('script');
+  sc.src='demo.js';
+  sc.onload=()=>{
+    H={approve(){},block(){},forget(){},shareAi(){},remember(){},listen(){},stop(){},send(){},call(){}};
+    S=window.demoWatch();
+    if(q.get('page'))view={page:'node',id:q.get('page')};
+    render();
+    if(q.get('send')){sendTo='pc-7f3a';confirmSend(q.get('send'),false)}
+  };
+  document.head.appendChild(sc);
+}
+</script>
+</body>
+</html>

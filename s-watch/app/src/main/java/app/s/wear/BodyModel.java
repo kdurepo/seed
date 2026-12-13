@@ -12,8 +12,8 @@ final class BodyModel {
             L_HIP = 13, L_KN = 14, L_AN = 15, L_FT = 16, R_HIP = 17, R_KN = 18, R_AN = 19, R_FT = 20, HEART = 21;
     static final int JOINTS = 22;
 
-    static final String[] NAME = {"골반", "복부", "가슴", "목", "머리", "왼어깨", "왼팔꿈치", "왼손목", "왼손", "오른어깨", "오른팔꿈치", "오른손목", "오른손",
-            "왼엉덩이", "왼무릎", "왼발목", "왼발", "오른엉덩이", "오른무릎", "오른발목", "오른발", "심장"};
+    static final String[] NAME = {Txt.s(R.string.t_bodymo_339bf7), Txt.s(R.string.t_bodymo_11ea1e), Txt.s(R.string.t_bodymo_d84bfc), Txt.s(R.string.t_bodymo_5664a6), Txt.s(R.string.t_bodymo_75b9f2), Txt.s(R.string.t_bodymo_72a5a9), Txt.s(R.string.t_bodymo_9bf07b), Txt.s(R.string.t_bodymo_cd79b9), Txt.s(R.string.t_bodymo_d210c1), Txt.s(R.string.t_bodymo_540e9b), Txt.s(R.string.t_bodymo_2aca99), Txt.s(R.string.t_bodymo_bc173d), Txt.s(R.string.t_bodymo_87b72a),
+            Txt.s(R.string.t_bodymo_bdac2e), Txt.s(R.string.t_bodymo_38040f), Txt.s(R.string.t_bodymo_5efe9e), Txt.s(R.string.t_bodymo_925ca8), Txt.s(R.string.t_bodymo_ac9eb9), Txt.s(R.string.t_bodymo_e28c6f), Txt.s(R.string.t_bodymo_4f5a77), Txt.s(R.string.t_bodymo_d40feb), Txt.s(R.string.t_bodymo_342af6)};
 
     static final int[] PARENT = {-1, 0, 1, 2, 3, 2, 5, 6, 7, 2, 9, 10, 11, 0, 13, 14, 15, 0, 17, 18, 19, 2};
 

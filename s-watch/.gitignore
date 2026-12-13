@@ -7,5 +7,10 @@ local.properties
 
 private-output/
 app/libs/*.zip
-app/src/main/assets/
+app/src/main/assets/*
+!app/src/main/assets/body_mh.bin
+!app/src/main/assets/body_mh.LICENSE.txt
 samsung-health-sensor-sdk*.zip
+build/
+*/build/
+*.keystore.pass

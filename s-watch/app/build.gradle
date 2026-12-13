@@ -2,12 +2,15 @@ plugins { id 'com.android.application' version '8.7.3' }
 android {
  namespace 'app.s.wear'
  compileSdk 35
- defaultConfig { applicationId 'app.s.wear'; minSdk 30; targetSdk 35; versionCode 16; versionName '2.3' }
+ defaultConfig { applicationId 'app.s.wear'; minSdk 30; targetSdk 35; versionCode 23; versionName '2.7.2' }
+ signingConfigs { shared { def ks=System.getenv('S_KEYSTORE'); if(ks){ storeFile file(ks); storePassword System.getenv('S_KEYSTORE_PASS'); keyAlias 's'; keyPassword System.getenv('S_KEYSTORE_PASS') } } }
+ buildTypes { debug { if(System.getenv('S_KEYSTORE')) signingConfig signingConfigs.shared } }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
 dependencies {
  testImplementation 'junit:junit:4.13.2'
  testImplementation 'org.json:json:20240303'
+ implementation project(':hubcore')
  implementation 'androidx.webkit:webkit:1.12.1'
  implementation 'com.google.android.gms:play-services-wearable:19.0.0'
  if (file('libs/samsung-health-sensor-api.aar').exists()) implementation files('libs/samsung-health-sensor-api.aar')

@@ -11,6 +11,15 @@ package app.s.wear;
  *  Head/neck  : gaze coupling. When the watch face is turned up towards the user the head flexes and turns to it.
  *  Legs/R-arm : gait from cadence/phase (acceleration autocorrelation), stride amplitude learned from gyroscope swing;
  *               standing/sitting from a self-supervised posture model.
+ *  Research-based refinements (see README "자세 추정 근거"):
+ *   - wear orientation is learned instead of assumed (ArmPoser 2026: the 180° wear flips are the largest single error
+ *     source for watch-only arm pose); the forearm axis sign comes from periods where the arm is known to hang.
+ *   - one-euro filtering of the IK angles (adaptive cutoff: steady when still, responsive when fast) instead of a fixed
+ *     low-pass; MobilePoser/PIP reduce jitter with an explicit smoothness term for the same reason.
+ *   - gait phase is a phase-locked loop: it advances at the step cadence and is corrected by the measured arm swing
+ *     (left arm forward = right leg forward), so legs move in step with the real arm instead of an accel peak guess.
+ *   - barometer: climb rate separates stairs and lifts from flat walking/standing (one floor ≈ 3 m ≈ 0.36 hPa).
+ *   - heart rate (exertion) only disambiguates walking vs running; it never moves a joint by itself.
  * Observed vs. prior is reported per body part in {@link #confidence}.
  */
 final class PoseEstimator {
@@ -43,9 +52,17 @@ final class PoseEstimator {
     long phaseTime;
     double sitting; // P(seated), smoothed
     double watchCheck;
-    String activity = "정지";
+    String activity = Txt.s(R.string.t_posees_1d441e);
     final double[] confidence = {0, 0, .1, .1};
     boolean leftWrist = true;
+    /** +1 when the device +x axis points to the hand (default wear), -1 when the watch is worn flipped. Learned. */
+    double wearSign = 1;
+    private double wearEvidence;                 // running mean of the forearm-axis gravity component while the arm hangs
+    private double heartBpm, restBpm = 0;        // exertion context
+    private double pressureHpa = Double.NaN, altitude, climbRate; private long lastPressure;
+    String climb = "";                            // "계단 오름", "계단 내림", "엘리베이터" or ""
+    private double gaitPhase, flexMean, flexPrev, armPhaseLock; private boolean gaitPhaseInit;
+    private final OneEuro[] euro = {new OneEuro(), new OneEuro(), new OneEuro(), new OneEuro()};
 
     // ---- whole-body kinematics from the wrist (vertical motion, turning, jumps) ----
     private final double[] gSlow = {0, 0, 9.81};
@@ -94,7 +111,7 @@ final class PoseEstimator {
             zWrist = zWrist * Math.exp(-dt / tauZ) + (armUp || ballistic ? 0 : vz * dt);
             zHist[zHead] = zWrist; zTime[zHead] = timeMs; zHead = (zHead + 1) % zHist.length; zCount = Math.min(zHist.length, zCount + 1);
             // free fall (|a| ≪ g) = feet off the ground
-            if (am < 3.5) airborne += dt; else { if (airborne > .08) { landing = 1; event = "점프"; eventTime = timeMs; } airborne = 0; }
+            if (am < 3.5) airborne += dt; else { if (airborne > .08) { landing = 1; event = Txt.s(R.string.t_posees_217f7f); eventTime = timeMs; } airborne = 0; }
             landing *= Math.exp(-dt / .35);
             verticalEvents(timeMs);
         }
@@ -131,6 +148,35 @@ final class PoseEstimator {
         quat[0] = x; quat[1] = y; quat[2] = z; quat[3] = w; hasRotation = true; rotationTime = timeMs;
     }
 
+    /** Heart rate (bpm). Resting level is the slow lower envelope. */
+    synchronized void heart(double bpm) {
+        if (!(bpm > 25 && bpm < 230)) return;
+        heartBpm = bpm;
+        restBpm = restBpm == 0 ? bpm : bpm < restBpm ? restBpm + .2 * (bpm - restBpm) : restBpm + .002 * (bpm - restBpm);
+    }
+
+    /** Exertion above rest (bpm), 0 when unknown. */
+    synchronized double exertion() { return heartBpm > 0 && restBpm > 0 ? Math.max(0, heartBpm - restBpm) : 0; }
+
+    /**
+     * Barometric pressure (hPa). Altitude h = 44330 (1 − (p/1013.25)^0.1903); the climb rate is a smoothed derivative.
+     * Stairs: walking cadence + |climb| > 0.12 m/s. Lift: no steps + |climb| > 0.5 m/s.
+     */
+    synchronized void pressure(double hPa, long timeMs) {
+        if (!(hPa > 300 && hPa < 1100)) return;
+        double h = 44330 * (1 - Math.pow(hPa / 1013.25, .1903));
+        if (Double.isNaN(pressureHpa)) { pressureHpa = hPa; altitude = h; lastPressure = timeMs; return; }
+        double dt = clamp((timeMs - lastPressure) / 1000.0, 0, 5); lastPressure = timeMs; pressureHpa = hPa;
+        if (dt <= 0) return;
+        double prev = altitude;
+        altitude += (1 - Math.exp(-dt / 1.5)) * (h - altitude);          // barometer noise is ~0.1 m, smooth it first
+        climbRate += (1 - Math.exp(-dt / 3.0)) * ((altitude - prev) / dt - climbRate);
+        climb = cadence > 0 && Math.abs(climbRate) > .12 ? (climbRate > 0 ? Txt.s(R.string.t_posees_14f7df) : Txt.s(R.string.t_posees_2865c0))
+                : cadence <= 0 && Math.abs(climbRate) > .5 ? Txt.s(R.string.t_posees_b123f6) : "";
+    }
+
+    synchronized double climbRate() { return climbRate; }
+
     synchronized boolean observed() { return hasGravity; }
 
     /**
@@ -152,10 +198,10 @@ final class PoseEstimator {
         double dz = zWrist - zMax, du = zWrist - zMin;
         double minutesStill = (now - startTime) / 60000.0;
         if (dz < -.22) {
-            event = "앉기"; eventTime = now; sitting = Math.max(sitting, .9);
+            event = Txt.s(R.string.t_posees_bb48f0); eventTime = now; sitting = Math.max(sitting, .9);
             personal.postureLabel(PersonalModel.postureFeatures(forearmElevation, activitySd, minutesStill), 1); lastLabel = now;
         } else if (du > .22) {
-            event = "일어서기"; eventTime = now; sitting = Math.min(sitting, .1);
+            event = Txt.s(R.string.t_posees_8be0ca); eventTime = now; sitting = Math.min(sitting, .1);
             personal.postureLabel(PersonalModel.postureFeatures(forearmElevation, activitySd, minutesStill), 0); lastLabel = now;
         }
     }
@@ -163,7 +209,7 @@ final class PoseEstimator {
     /** Forearm (elbow->hand) direction in the world frame (x, y horizontal, z up) from the rotation vector. */
     private double[] forearmWorld() {
         double x = quat[0], y = quat[1], z = quat[2], w = quat[3];
-        double s = leftWrist ? 1 : -1; // device +x points to the hand on the left wrist
+        double s = (leftWrist ? 1 : -1) * wearSign; // device +x points to the hand on the left wrist (unless worn flipped)
         return new double[]{s * (1 - 2 * (y * y + z * z)), s * (2 * (x * y + z * w)), s * (2 * (x * z - y * w))};
     }
 
@@ -184,8 +230,9 @@ final class PoseEstimator {
             // body frame: x = subject left, y = up, z = forward; heading measured counter-clockwise from forward
             target = new double[]{ce * Math.sin(forearmHeadingRel), Math.sin(forearmElevation), ce * Math.cos(forearmHeadingRel)};
         } else {
-            forearmElevation = Math.asin(Math.max(-1, Math.min(1, leftWrist ? upX : -upX)));
+            forearmElevation = Math.asin(Math.max(-1, Math.min(1, (leftWrist ? upX : -upX) * wearSign)));
         }
+        learnWear(upX, now);
         if (forearmElevation > -.9) lastArmUp = now;
         double check = upZ > .6 && Math.abs(forearmElevation) < .7 ? 1 : 0;
         watchCheck += .25 * (check - watchCheck);
@@ -216,8 +263,31 @@ final class PoseEstimator {
         posture(now);
         double gaitConf = personal.gaitConfidence();
         confidence[CONF_RIGHT_ARM] = cadence > 0 ? .25 + .35 * gaitConf : .12;
-        confidence[CONF_LEGS] = cadence > 0 ? .3 + .4 * gaitConf : .1 + .3 * Math.abs(sitting - .5) * 2 * Math.min(1, personal.postureLabels / 200.0);
+        confidence[CONF_LEGS] = cadence > 0 ? .3 + .3 * gaitConf + .15 * armPhaseLock : .1 + .3 * Math.abs(sitting - .5) * 2 * Math.min(1, personal.postureLabels / 200.0);
         confidence[CONF_TORSO] = .2 + .2 * Math.min(1, personal.respUpdates / 30.0);
+    }
+
+    /**
+     * Wear orientation: while walking the arm hangs, so the forearm axis must point down (elevation ≈ −90°).
+     * The sign of the accelerometer's forearm-axis gravity component therefore tells how the watch is worn.
+     * Evidence accumulates only during gait and flips the sign with hysteresis (|mean| > 0.55).
+     */
+    private void learnWear(double upX, long now) {
+        if (cadence <= 0) return;
+        double axis = (leftWrist ? upX : -upX) * wearSign;      // ≈ −1 when the current wear guess is right
+        wearEvidence += .01 * (axis - wearEvidence);
+        if (wearEvidence > .55) { wearSign = -wearSign; wearEvidence = -wearEvidence; } // consistently "arm up" while walking ⇒ flipped
+    }
+
+    /** One-euro filter (Casiez et al. 2012): cutoff rises with speed, so slow drift is smoothed and fast moves stay sharp. */
+    static final class OneEuro {
+        double minCut = 1.2, beta = .6, dCut = 1.0; double x, dx; boolean init;
+        double filter(double v, double dt) {
+            if (!init || dt <= 0) { x = v; dx = 0; init = true; return v; }
+            double ad = alpha(dCut, dt); dx += ad * ((v - x) / dt - dx);
+            double a = alpha(minCut + beta * Math.abs(dx), dt); x += a * (v - x); return x;
+        }
+        static double alpha(double cut, double dt) { double tau = 1 / (2 * Math.PI * cut); return 1 / (1 + tau / dt); }
     }
 
     private double[] residual(double[] t, double[] target, double headingWeight) {
@@ -247,7 +317,7 @@ final class PoseEstimator {
         // only the last 3.5 s: walking is recognised within a few steps instead of after the whole buffer
         long newest = magTime[(magHead - 1 + mag.length) % mag.length];
         while (n > 64 && newest - magTime[(magHead - n + mag.length) % mag.length] > 3500) n--;
-        if (n < 64) { cadence = 0; activity = "정지"; return; }
+        if (n < 64) { cadence = 0; activity = Txt.s(R.string.t_posees_1d441e); return; }
         double[] x = new double[n]; long t0 = magTime[(magHead - n + mag.length) % mag.length], t1 = magTime[(magHead - 1 + mag.length) % mag.length];
         for (int i = 0; i < n; i++) x[i] = mag[(magHead - n + i + mag.length) % mag.length];
         double fs = (n - 1) * 1000.0 / Math.max(1, t1 - t0);
@@ -255,7 +325,7 @@ final class PoseEstimator {
         double var = 0; for (double v : x) var += (v - mean) * (v - mean); var /= n;
         double sd = Math.sqrt(var);
         activitySd = sd;
-        if (sd < .6 || fs < 8) { cadence = 0; activity = sd < .2 ? "정지" : "가벼운 움직임"; return; }
+        if (sd < .6 || fs < 8) { cadence = 0; activity = sd < .2 ? Txt.s(R.string.t_posees_1d441e) : Txt.s(R.string.t_posees_8e32bb); return; }
         int lo = (int) Math.max(2, fs / 3.4), hi = (int) Math.min(n / 2, fs / 1.1);
         double best = 0; int lag = 0;
         for (int l = lo; l <= hi; l++) {
@@ -263,9 +333,10 @@ final class PoseEstimator {
             s /= (n - l) * var;
             if (s > best) { best = s; lag = l; }
         }
-        if (best < .3 || lag == 0) { cadence = 0; activity = "불규칙 움직임"; return; }
+        if (best < .3 || lag == 0) { cadence = 0; activity = Txt.s(R.string.t_posees_49a33a); return; }
         cadence = fs / lag;
-        activity = cadence > 2.5 && sd > 3.5 ? "달리기" : "걷기";
+        double ex = exertion();
+        activity = cadence > 2.5 && (sd > 3.5 || (sd > 2.2 && ex > 40)) ? Txt.s(R.string.t_posees_e19c03) : Txt.s(R.string.t_posees_365c8d);
         lastStepTime = now;
         int peak = n - 1; double pv = -1e9;
         for (int i = Math.max(0, n - lag); i < n; i++) if (x[i] > pv) { pv = x[i]; peak = i; }
@@ -286,7 +357,7 @@ final class PoseEstimator {
             else if (minutesStill > 6 && activitySd < .3) { personal.postureLabel(f, 1); lastLabel = now; }
         }
         double p = cadence > 0 ? 0 : personal.sittingProbability(f);
-        if (now - eventTime < 20000 && (event.equals("앉기") || event.equals("일어서기"))) p = event.equals("앉기") ? .95 : .05; // physics event wins for a while
+        if (now - eventTime < 20000 && (event.equals(Txt.s(R.string.t_posees_bb48f0)) || event.equals(Txt.s(R.string.t_posees_8be0ca)))) p = event.equals(Txt.s(R.string.t_posees_bb48f0)) ? .95 : .05; // physics event wins for a while
         sitting += .1 * (p - sitting);
     }
 
@@ -294,6 +365,13 @@ final class PoseEstimator {
     private long lastRot, lastPoseUpdate;
     private final double[] sm = {.05, .12, 0, .25};
     private double smHeadingX, smTwist, smLook, attention, seat, smCrouch, rootBob;
+    private double smBend, smUp, energy, ecgEmg, ecgWander; private long ecgCueTime;
+
+    /**
+     * Whole-body cues read back out of the single wrist ECG lead: surface EMG (high-frequency power relative to the QRS)
+     * and electrode-motion baseline wander. Both rise with muscle effort and body movement anywhere on the conductor.
+     */
+    synchronized void ecgCue(double emgRel, double wanderRel, long now) { ecgEmg = emgRel; ecgWander = wanderRel; ecgCueTime = now; }
     private double rArmX, rArmXv, rArmZ = .12, rArmZv; // right-arm pendulum (sagittal, lateral) driven by the torso
 
     /** Recent wrist angular speed (rad/s), used as "attention" on the arm. */
@@ -317,22 +395,36 @@ final class PoseEstimator {
         if (now > lastRot) lastRot = now;
         double a = 1 - Math.exp(-dt / .12);
         double[] tgt = {shoulderFlex, shoulderAbd, humeralRot, elbowFlex};
-        if (first) System.arraycopy(tgt, 0, sm, 0, 4); else for (int k = 0; k < 4; k++) sm[k] += a * (tgt[k] - sm[k]);
+        for (int k = 0; k < 4; k++) sm[k] = euro[k].filter(tgt[k], first ? 0 : dt);
         double tsec = now / 1000.0;
         // shown posture: hysteresis so an undecided classifier (P≈0.5) never renders a half squat
         boolean sitNow = cadence <= 0 && (sitting > .7 || (seat > .5 && sitting > .45));
         seat = first ? (sitNow ? 1 : 0) : seat + (1 - Math.exp(-dt / .6)) * ((sitNow ? 1 : 0) - seat);
         double hang = clamp((-forearmElevation - .7) / .5, 0, 1);
-        rootBob = cadence > 0 ? (activity.equals("달리기") ? .05 : .025) * Math.abs(Math.sin(Math.PI * cadence * (now - phaseTime) / 1000.0)) : 0;
+        rootBob = cadence > 0 ? (activity.equals(Txt.s(R.string.t_posees_e19c03)) ? .05 : .025) * Math.abs(Math.sin(Math.PI * cadence * (now - phaseTime) / 1000.0)) : 0;
         double crouchT = cadence > 0 || seat > .5 || now - lastArmUp < 2500 || movingTime > 1.6 ? 0 : clamp(-zWrist / .45, 0, 1) * hang;
         smCrouch = first ? crouchT : smCrouch + (1 - Math.exp(-dt / .15)) * (crouchT - smCrouch);
         double[][] r = new double[BodyModel.JOINTS][];
         for (int j = 0; j < r.length; j++) r[j] = identity();
         double stride = 0, gaitAmp = 0;
         if (cadence > 0) {
-            stride = 2 * Math.PI * ((now - phaseTime) / 1000.0) * cadence / 2;
-            gaitAmp = personal.legAmplitude() * (activity.equals("달리기") ? 1.6 : 1);
-        }
+            double accelPhase = 2 * Math.PI * ((now - phaseTime) / 1000.0) * cadence / 2;
+            double w = Math.PI * cadence;                                   // stride angular frequency (rad/s)
+            if (!gaitPhaseInit) { gaitPhase = accelPhase; gaitPhaseInit = true; flexMean = sm[0]; flexPrev = sm[0]; }
+            gaitPhase += w * dt;
+            // measured arm-swing phase: f = A sin θ, ḟ = Aω cos θ  ⇒ θ = atan2(f·ω, ḟ). Left arm forward ⇔ right leg forward.
+            flexMean += (1 - Math.exp(-dt / 2.0)) * (sm[0] - flexMean);
+            double f = sm[0] - flexMean, df = dt > 0 ? (sm[0] - flexPrev) / dt : 0;
+            boolean swinging = Math.abs(f) + Math.abs(df) / Math.max(1, w) > .06 && hasRotation && now - rotationTime < 500;
+            double target = swinging ? Math.atan2(f * w, df) - Math.PI : accelPhase;
+            double err = Math.atan2(Math.sin(target - gaitPhase), Math.cos(target - gaitPhase));
+            gaitPhase += (1 - Math.exp(-dt / (swinging ? .35 : 1.5))) * err;
+            armPhaseLock += (1 - Math.exp(-dt / 2.0)) * ((swinging && Math.abs(err) < .6 ? 1 : 0) - armPhaseLock);
+            stride = gaitPhase;
+            gaitAmp = personal.legAmplitude() * (activity.equals(Txt.s(R.string.t_posees_e19c03)) ? 1.6 : 1);
+        } else { gaitPhaseInit = false; armPhaseLock *= .98; }
+        flexPrev = sm[0];
+        double stairs = climb.startsWith(Txt.s(R.string.t_posees_5fe512)) ? 1 : 0;
         double breath = Math.sin(2 * Math.PI * (now / 60000.0) * personal.respRate);
         // ---------- measured: left arm ----------
         r[BodyModel.L_SH] = mul(mul(rotXm(-sm[0]), rotZm(sm[1] + .02 * breath)), rotYm(sm[2]));
@@ -340,7 +432,7 @@ final class PoseEstimator {
         double[] hand = direction(sm); // forearm direction in the body frame (x left, y up, z forward)
         // ---------- coupled: torso follows the arm ----------
         double reach = clamp(Math.hypot(hand[0], hand[2]), 0, 1) * clamp(sm[0] / 1.2 + sm[1] / 1.4, 0, 1);
-        double twistTarget = (cadence > 0 ? -.12 * Math.sin(stride) : 0) + .45 * hand[0] * reach; // rotate towards a sideways reach
+        double twistTarget = clamp((cadence > 0 ? -.12 * Math.sin(stride) : 0) + .9 * hand[0] * reach, -.8, .8); // rotate towards a sideways reach
         double headingTarget = hand[0] * reach;
         double ka = first ? 1 : 1 - Math.exp(-dt / .25);
         double prevTwist = smTwist;
@@ -352,12 +444,24 @@ final class PoseEstimator {
         double shift = Math.sin(2 * Math.PI * tsec / 9.7) + .35 * Math.sin(2 * Math.PI * tsec / 4.3 + 1.3);
         double stand = (1 - seat) * (cadence > 0 ? 0 : 1);
         double sway = .022 * Math.sin(2 * Math.PI * .21 * tsec) * stand;
+        // reach synergies (trunk carries ~30 % of a reach): hip hinge when the arm reaches forward-down, extension when it reaches up
+        double kb = first ? 1 : 1 - Math.exp(-dt / .3);
+        smBend += kb * (stand * clamp((sm[0] - .35) / .7, 0, 1) * clamp((1.9 - sm[0]) / .6, 0, 1) * (.6 + .4 * clamp(.5 - hand[1], 0, 1)) - smBend); // forward / forward-down reach
+        smUp += kb * (stand * clamp((sm[0] - 1.7) / .9, 0, 1) - smUp);
+        // movement energy: wrist angular speed plus ECG-derived EMG / motion artefact (fresh within 3 s)
+        double ecgE = now - ecgCueTime < 3000 ? clamp(.6 * ecgEmg + .8 * ecgWander, 0, 1) : 0;
+        energy += (first ? 1 : 1 - Math.exp(-dt / .4)) * (Math.max(clamp(gyroRecent() / 3.0, 0, 1), ecgE) - energy);
+        double bounce = stand * energy * (.5 + .5 * Math.sin(2 * Math.PI * 1.6 * tsec));
         // ---------- legs ----------
         double hipL, hipR, kneeL, kneeR, hipAbL = 0, hipAbR = 0;
         if (cadence > 0) {
             hipL = gaitAmp * Math.sin(stride); hipR = gaitAmp * Math.sin(stride + Math.PI);
             kneeL = gaitAmp * 1.3 * Math.max(0, Math.sin(stride - 1.2)) + .05;
             kneeR = gaitAmp * 1.3 * Math.max(0, Math.sin(stride + Math.PI - 1.2)) + .05;
+            if (stairs > 0) { // stair gait: the swing leg lifts ~0.17 m, hip and knee flex more; trunk leans forward when climbing
+                hipL += .45 * Math.max(0, Math.sin(stride)); hipR += .45 * Math.max(0, Math.sin(stride + Math.PI));
+                kneeL += .7 * Math.max(0, Math.sin(stride - .4)); kneeR += .7 * Math.max(0, Math.sin(stride + Math.PI - .4));
+            }
         } else {
             hipL = hipR = 1.5 * seat; kneeL = kneeR = .03 + 1.5 * seat;
             double w = .5 + .5 * clamp(shift / 1.2, -1, 1);           // 1 = weight on the left leg
@@ -367,16 +471,18 @@ final class PoseEstimator {
             // squat / bend: wrist height (double-integrated vertical acceleration) drops while the arm hangs
             double sq = smCrouch;
             hipL += 1.25 * sq; hipR += 1.25 * sq; kneeL += 2.1 * sq; kneeR += 2.1 * sq;
+            kneeL += .3 * smBend + .22 * bounce; kneeR += .3 * smBend + .22 * bounce; hipL += .12 * bounce; hipR += .12 * bounce;
             // jump: tuck in the air, absorb on landing
             double tuck = clamp(airborne / .15, 0, 1);
             hipL += .5 * tuck + .45 * landing; hipR += .5 * tuck + .45 * landing; kneeL += .9 * tuck + .8 * landing; kneeR += .9 * tuck + .8 * landing;
         }
         double roll = cadence > 0 ? .06 * Math.sin(stride) : stand * .07 * clamp(shift / 1.2, -1, 1);
-        r[BodyModel.PELVIS] = mul(rotYm(bodyYaw + (cadence > 0 ? .08 * Math.sin(stride) : 0)), mul(rotZm(roll), rotXm(sway + .25 * smCrouch)));
-        r[BodyModel.L_HIP] = mul(rotZm(-r_z(r[BodyModel.PELVIS]) + hipAbL), rotXm(-hipL - sway));
-        r[BodyModel.R_HIP] = mul(rotZm(-r_z(r[BodyModel.PELVIS]) + hipAbR), rotXm(-hipR - sway));
+        double hinge = .5 * smBend - .1 * smUp;
+        r[BodyModel.PELVIS] = mul(rotYm(bodyYaw + (cadence > 0 ? .08 * Math.sin(stride) : .35 * smTwist)), mul(rotZm(roll), rotXm(sway + .25 * smCrouch + hinge)));
+        r[BodyModel.L_HIP] = mul(rotZm(-r_z(r[BodyModel.PELVIS]) + hipAbL), rotXm(-hipL - sway - hinge));
+        r[BodyModel.R_HIP] = mul(rotZm(-r_z(r[BodyModel.PELVIS]) + hipAbR), rotXm(-hipR - sway - hinge));
         r[BodyModel.L_KN] = rotXm(kneeL); r[BodyModel.R_KN] = rotXm(kneeR);
-        r[BodyModel.L_AN] = rotXm(-(kneeL - hipL) * .3); r[BodyModel.R_AN] = rotXm(-(kneeR - hipR) * .3);
+        r[BodyModel.L_AN] = rotXm(-(kneeL - hipL) * .3 - .5 * smUp); r[BodyModel.R_AN] = rotXm(-(kneeR - hipR) * .3 - .5 * smUp); // up-reach: heels rise
         // ---------- right arm: damped pendulum hanging from the moving torso ----------
         double swingTarget = cadence > 0 ? personal.armSwing * Math.sin(stride) : -.25 * smTwist;
         double abdTarget = .12 + .25 * Math.max(0, -smHeadingX) + .04 * breath;
@@ -394,25 +500,30 @@ final class PoseEstimator {
         double[] com = centreOfMass(r, rootOffset());
         double h = .45;
         double leanSide = .7 * com[0] / h + .15 * Math.max(0, sm[1] - 1.2); // rotZ(+) bends towards -x (right), away from the raised left arm
-        double leanFwd = -.7 * (com[2] - .01) / h * (seat > .5 ? .2 : 1) + .12 * reach * Math.max(0, hand[2]) - .05 * Math.max(0, hand[1]) * reach;
-        r[BodyModel.SPINE] = mul(mul(rotZm(leanSide - .6 * r_z(r[BodyModel.PELVIS])), rotXm(leanFwd - .018 * breath - sway)), rotYm(smTwist * .6));
-        r[BodyModel.CHEST] = mul(rotXm(-.05 * breath), rotYm(smTwist * .4));
+        double leanFwd = (climbRate > .12 && cadence > 0 ? .12 : 0) - .7 * (com[2] - .01) / h * (seat > .5 ? .2 : 1) + .12 * reach * Math.max(0, hand[2]) - .05 * Math.max(0, hand[1]) * reach;
+        r[BodyModel.SPINE] = mul(mul(rotZm(leanSide - .6 * r_z(r[BodyModel.PELVIS])), rotXm(leanFwd + .3 * smBend - .14 * smUp - .018 * breath - sway)), rotYm(smTwist * .45));
+        r[BodyModel.CHEST] = mul(rotXm(-.05 * breath + .15 * smBend - .1 * smUp - .06 * energy * Math.sin(2 * Math.PI * 1.6 * tsec)), rotYm(smTwist * .35));
+        // the IMU measures the forearm in the world: undo the coupled trunk motion so the shown hand keeps pointing where the watch is
+        double[] trunk = mul(mul(r[BodyModel.PELVIS], r[BodyModel.SPINE]), r[BodyModel.CHEST]);
+        r[BodyModel.L_SH] = mul(mul(transpose(trunk), rotYm(bodyYaw)), r[BodyModel.L_SH]);
         // ---------- head: look at the watch / the moving hand, otherwise idle glances ----------
         double idleYaw = .12 * Math.sin(2 * Math.PI * tsec / 7.3) * Math.max(0, Math.sin(2 * Math.PI * tsec / 17.0));
         double idlePitch = .04 * Math.sin(2 * Math.PI * tsec / 5.1);
         double look = smLook, att = attention * (1 - look);
-        double yaw = .32 * look + att * .55 * smHeadingX + (1 - look) * (1 - att) * idleYaw - smTwist * .5;
+        double yaw = .32 * look + att * .55 * smHeadingX + (1 - look) * (1 - att) * idleYaw - smTwist * .2;
         double pitch = .38 * look + att * .3 * Math.max(0, -hand[1]) * reach + (1 - look) * idlePitch;
         r[BodyModel.NECK] = mul(rotXm(pitch), rotYm(yaw));
         return r;
     }
+
+    static double[] transpose(double[] m) { return new double[]{m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]}; }
 
     private static double r_z(double[] m) { return Math.atan2(m[3], m[0]); }
 
     synchronized double rootOffset() {
         double bob = rootBob;
         double jump = airborne > 0 ? Math.min(.25, 4.9 * airborne * Math.max(0, .45 - airborne) + .02) : 0;
-        return -.44 * seat - .42 * smCrouch - .08 * landing + bob + jump;
+        return -.44 * seat - .42 * smCrouch - .08 * landing - .07 * smBend + .05 * smUp + bob + jump;
     }
 
     /** Posture as shown (with hysteresis). */
