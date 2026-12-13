@@ -1,0 +1,16 @@
+{
+  "node": "text.ko",
+  "locale": "ko",
+  "text": {
+    "hello": "안녕하세요",
+    "chip.body_now": "오늘 몸 상태",
+    "chip.plan_tomorrow": "내일 일정 정리",
+    "chip.sleep": "수면 기록 보기",
+    "body.title": "몸 지금",
+    "body.hr": "심박",
+    "unit.bpm": "bpm",
+    "wellness_notice": "건강 참고용, 진단 아님",
+    "approve.title": "보내기 전에 확인",
+    "approve.hold": "길게 눌러 승인"
+  }
+}

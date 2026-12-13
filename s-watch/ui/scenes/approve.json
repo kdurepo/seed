@@ -1,0 +1,16 @@
+{
+  "scene": "approve",
+  "about": "되돌릴 수 없는 일은 길게 눌러야 실행된다. 무엇을 할지는 data로 온다. 아래 data는 데모 값이다.",
+  "view": {
+    "watch": {"type": "Screen", "children": [
+      {"type": "Core", "state": "$.state", "eyes": false},
+      {"type": "Text", "style": "title", "text": "@text.approve.title"},
+      {"type": "Text", "style": "body", "text": "$.action"},
+      {"type": "Hold", "label": "@text.approve.hold"}
+    ]}
+  },
+  "data": {
+    "state": "work",
+    "action": "보고서 메일 보내기"
+  }
+}

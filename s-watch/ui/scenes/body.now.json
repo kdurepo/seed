@@ -1,0 +1,22 @@
+{
+  "skill": "body.now",
+  "version": "1.2.0",
+  "builtIn": true,
+  "inputs": ["sensor.ppg", "sensor.ecg", "sensor.imu"],
+  "model": "BodyPINN + KirchhoffNetwork",
+  "verify": ["physics.residual", "measured.agreement"],
+  "view": {
+    "watch": {"type": "Screen", "ring": "$.progress", "children": [
+      {"type": "Text", "style": "title", "text": "@text.body.title"},
+      {"type": "Body", "confidence": "$.clarity"},
+      {"type": "Gauge", "bind": "$.hr", "label": "@text.body.hr", "unit": "@text.unit.bpm", "min": "$.normal_range.min", "max": "$.normal_range.max"},
+      {"type": "Note", "text": "@text.wellness_notice"}
+    ]}
+  },
+  "data": {
+    "progress": 0.4,
+    "clarity": 0.7,
+    "hr": 72,
+    "normal_range": {"min": 40, "max": 120}
+  }
+}
