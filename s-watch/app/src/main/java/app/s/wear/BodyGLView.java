@@ -136,7 +136,7 @@ final class BodyGLView extends GLSurfaceView implements GLSurfaceView.Renderer {
         Matrix.setLookAtM(view, 0, ex, ey, ez, tx, ty, 0, 0, 1, 0);
         Matrix.multiplyMM(vp, 0, proj, 0, view, 0);
         long now = System.currentTimeMillis();
-        PoseEstimator.skin(r.pose.rotations(now), bones);
+        PoseEstimator.skin(r.pose.rotations(now), r.pose.rootOffset(), bones);
         int mode = r.frame(now, layer, field, conf);
         data.position(0);
         for (int v = 0; v < field.length; v++) { data.put(field[v]); data.put(conf[v]); }

@@ -29,6 +29,8 @@ final class Reconstruction {
     final BodyMesh mesh = new BodyMesh();
     final KirchhoffNetwork net = new KirchhoffNetwork();
     final PoseEstimator pose = new PoseEstimator();
+    final PersonalModel personal = pose.personal;
+    private double lastBeat;
     final int[] nodes;            // virtual-sensor nodes
     final KirchhoffHelmholtz electric, blood;
     final KirchhoffHelmholtz.Operator electricOp, bloodOp, pinnOp;
@@ -41,6 +43,7 @@ final class Reconstruction {
         String ecgSource = ""; double[] ecgT = new double[0], ecgV = new double[0]; double ecgMean, ecgRms;
         KirchhoffNetwork.Estimate estimate; float[] electricGain, electricConf; double electricPeak = 1, kcl, khError = Double.NaN;
         double[] probe = new double[PROBES.length], probeDirect = new double[PROBES.length];
+        double pwv = PWV;
         // PPG
         String ppgSource = ""; boolean ppgTemplate; double[] ppgT = new double[0], ppgV = new double[0]; double ppgMean, ppgSd = 1, bpm;
         float[] bloodConf; double[] bloodNoise;
@@ -110,7 +113,8 @@ final class Reconstruction {
             double ss = 0; for (double v : s.ecgV) ss += (v - mean) * (v - mean);
             s.ecgMean = mean; s.ecgRms = Math.sqrt(ss / s.ecgV.length);
             if (s.ecgRms > 1e-9) {
-                KirchhoffNetwork.Estimate est = net.invert(new double[][]{KirchhoffNetwork.watchLead()}, s.ecgRms, .08);
+                learnBeats(s, ppg);
+                KirchhoffNetwork.Estimate est = net.invert(new double[][]{KirchhoffNetwork.watchLead()}, s.ecgRms, personal.ecgNoiseRel);
                 s.estimate = est;
                 double unit = 0; for (int i = 0; i < nodes.length; i++) unit += est.priorSd[nodes[i]]; unit /= nodes.length;
                 double[] noise = new double[nodes.length], perUnit = new double[nodes.length];
@@ -157,9 +161,12 @@ final class Reconstruction {
         s.bpm = rate;
         if (!s.ppgSource.isEmpty()) {
             double[] noise = new double[nodes.length];
+            s.pwv = personal.pwv();
+            double sSd = Math.sqrt(personal.sVar), f = (rate > 20 ? rate : 70) / 60.0;
             for (int i = 0; i < nodes.length; i++) {
                 double d = Math.abs(path[nodes[i]] - path[BodyModel.L_WR]);
-                noise[i] = (nodes[i] == BodyModel.L_WR ? .02 : .05) + Math.pow(.6 * d, 2) + (s.ppgTemplate ? .35 : 0);
+                double phase = 2 * Math.PI * f * d * sSd;           // timing error from the (learned) pulse-wave velocity
+                noise[i] = (nodes[i] == BodyModel.L_WR ? .02 : .05) + Math.pow(.3 * d, 2) + phase * phase + (s.ppgTemplate ? .35 : 0);
             }
             s.bloodNoise = noise;
             synchronized (bloodOp) { bloodOp.update(noise); s.bloodConf = toFloat(bloodOp.confidence); }
@@ -177,6 +184,55 @@ final class Reconstruction {
         }
         pose.update(s.wall);
         snapshot = s;
+    }
+
+    /** Detect new R-peaks, learn ECG noise/amplitude and pulse arrival times (R-peak -> PPG upstroke). */
+    private void learnBeats(Snapshot s, double[][] ppg) {
+        double[] t = s.ecgT, v = s.ecgV; int n = v.length;
+        double max = -1e300; for (double x : v) max = Math.max(max, x - s.ecgMean);
+        double thr = .6 * max;
+        double hf = 0; for (int i = 2; i < n - 2; i++) { double sm = (v[i - 2] + v[i - 1] + v[i] + v[i + 1] + v[i + 2]) / 5; hf += (v[i] - sm) * (v[i] - sm); }
+        double noiseRel = Math.sqrt(hf / Math.max(1, n - 4)) / Math.max(1e-12, s.ecgRms);
+        double last = -1e18;
+        for (int i = 1; i < n - 1; i++) {
+            double x = v[i] - s.ecgMean;
+            if (x < thr || x < v[i - 1] - s.ecgMean || x < v[i + 1] - s.ecgMean || t[i] - last < 300) continue;
+            last = t[i];
+            if (t[i] <= lastBeat || t[i] > t[n - 1] - 450) continue;
+            lastBeat = t[i];
+            personal.ecgBeat(x / Math.max(1e-12, s.ecgRms), noiseRel);
+            if (ppg != null && ppg[1].length > 8) {
+                double[] pt = ppg[0], pv = ppg[1]; double best = 0; double foot = Double.NaN;
+                for (int k = 1; k < pt.length; k++) {
+                    if (pt[k] < t[i] + 80 || pt[k] > t[i] + 450) continue;
+                    double slope = -(pv[k] - pv[k - 1]) / Math.max(1, pt[k] - pt[k - 1]); // inverted optical signal rises with volume
+                    if (slope > best) { best = slope; foot = .5 * (pt[k] + pt[k - 1]); }
+                }
+                if (!Double.isNaN(foot)) personal.pulseArrival((foot - t[i]) / 1000.0);
+            }
+        }
+    }
+
+    /** Respiration rate from ~30 s of PPG (baseline/amplitude modulation, 6–30 breaths/min). */
+    void respiration(double[][] ppg) {
+        if (ppg == null || ppg[1].length < 200) return;
+        double[] t = ppg[0], v = ppg[1]; int n = v.length;
+        double span = (t[n - 1] - t[0]) / 1000.0; if (span < 20) return;
+        int m = 120; double[] x = new double[m]; // resample to 4 Hz-ish over the window with 1 s moving average
+        for (int i = 0; i < m; i++) {
+            double tc = t[0] + (t[n - 1] - t[0]) * i / (m - 1), sum = 0; int c = 0;
+            for (int k = 0; k < n; k++) if (Math.abs(t[k] - tc) < 500) { sum += v[k]; c++; }
+            x[i] = c == 0 ? 0 : sum / c;
+        }
+        double mean = 0; for (double a : x) mean += a; mean /= m;
+        double var = 0; for (double a : x) var += (a - mean) * (a - mean); if (var < 1e-12) return;
+        double dt = span / (m - 1), best = 0; int lag = 0;
+        for (int l = (int) Math.ceil(2 / dt); l <= Math.min(m / 2, (int) (10 / dt)); l++) {
+            double c = 0; for (int i = l; i < m; i++) c += (x[i] - mean) * (x[i - l] - mean);
+            c /= var * (m - l) / m;
+            if (c > best) { best = c; lag = l; }
+        }
+        if (lag > 0 && best > .3) personal.respiration(60 / (lag * dt), best);
     }
 
     private void interiorProbes(KirchhoffHelmholtz kh, KirchhoffHelmholtz.Operator op, double[] values, double[] noise, Snapshot s) {
@@ -236,7 +292,7 @@ final class Reconstruction {
         } else if (data == LAYER_BLOOD && s.bloodConf != null) {
             long base = s.ppgTemplate ? now : (long) (s.ppgT[s.ppgT.length - 1] - 1200 + Math.min(900, now - s.wall));
             for (int i = 0; i < nodes.length; i++) {
-                double delay = (path[nodes[i]] - path[BodyModel.L_WR]) / PWV * 1000;
+                double delay = (path[nodes[i]] - path[BodyModel.L_WR]) / s.pwv * 1000;
                 double x;
                 if (s.ppgTemplate) { double ph = ((base - delay) / 1000.0) * s.bpm / 60.0; x = template(ph - Math.floor(ph)); }
                 else x = -(sample(s.ppgT, s.ppgV, base - delay) - s.ppgMean) / s.ppgSd; // optical absorption rises with blood volume
@@ -281,11 +337,13 @@ final class Reconstruction {
         }
         o.put("electrical", e);
         JSONObject b = new JSONObject().put("input", s.ppgSource.isEmpty() ? JSONObject.NULL : s.ppgSource).put("templateOnly", s.ppgTemplate).put("heartRateBpm", s.bpm);
-        if (s.bloodConf != null) b.put("surfaceMeanConfidence", round(s.bloodMeanConf)).put("pulseWaveVelocityPrior", PWV).put("limits", "relative pulse amplitude/timing map, not absolute pressure or flow");
+        if (s.bloodConf != null) b.put("surfaceMeanConfidence", round(s.bloodMeanConf)).put("pulseWaveVelocity", round(s.pwv)).put("pwvLearnedSdRatio", round(personal.pwvSdRatio())).put("limits", "relative pulse amplitude/timing map, not absolute pressure or flow");
         o.put("circulation", b);
+        o.put("personalLearning", personal.describe());
         o.put("pose", new JSONObject().put("activity", pose.activity).put("cadenceStepsPerSecond", round(pose.cadence))
                 .put("leftForearmElevationDeg", Math.round(Math.toDegrees(pose.forearmElevation)))
                 .put("confidence", new JSONObject().put("leftArm", round(pose.confidence[0])).put("rightArm", round(pose.confidence[1])).put("legs", round(pose.confidence[2])).put("torso", round(pose.confidence[3])))
+                .put("seatedProbability", round(pose.sitting)).put("forearmHeadingRelDeg", Math.round(Math.toDegrees(pose.forearmHeadingRel)))
                 .put("limits", "one wrist IMU: arm heading, torso and resting leg posture are prior, not measured"));
         return o;
     }

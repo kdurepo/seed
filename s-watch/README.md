@@ -20,3 +20,9 @@ Pipeline (`Reconstruction.java`):
 What the data can and cannot determine (shown in the app, not hidden): one ECG lead observes one projection of the dipole (~30% of its prior variance), so the left arm/right hand are well constrained and the legs/torso mostly come from the prior. The pulse map shows relative timing and amplitude, not absolute pressure or flow. A single wrist IMU cannot see arm heading, torso lean or resting leg posture. Those parts get low confidence values.
 
 Layers (top-left button or voice `body_view`): whole-body, pulse field, ECG potential field, confidence map, PINN. Settings → *합성 데모 입력* feeds clearly labelled synthetic ECG/PPG so the pipeline can be seen without the Samsung SDK.
+
+### Whole-body motion and continual personal learning (1.8, update)
+
+- Pose uses accelerometer, gyroscope and the game rotation vector. The left arm follows the full 3D forearm direction (4-angle Tikhonov IK). The rest of the body responds by mechanics and learned priors: the torso counter-leans to keep the centre of mass over the feet (Dempster masses), breathing moves the chest/shoulders, the head turns to the watch when it is raised, walking/running drives legs, pelvis twist and the right arm, and a posture model blends standing/sitting.
+- `PersonalModel` learns continuously on the device from every raw sample (RLS AR(4) predictor per channel), plus Bayesian updates of pulse-wave velocity from ECG→PPG pulse arrival time, ECG noise, arm-swing amplitude, posture (self-labelled logistic regression), torso heading and respiration. The state is saved in app storage and restored on start.
+- Confidence rises only where learning reduces real uncertainty (e.g. PWV timing error in the pulse map, gait amplitude, arm heading). The pre-ejection period and the two unobserved ECG dipole directions put a floor on it; the app shows that instead of letting confidence run to 100%.
