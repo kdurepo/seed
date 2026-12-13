@@ -18,7 +18,18 @@ final class BodyDynamics {
   double[] b=new double[E.length*2];for(int i=0;i<E.length;i++){int a=E[i][0],c=E[i][1];b[i]=(p[a]-p[c])/R[i];b[i+E.length]=(p[c+10]-p[a+10])/(R[i]*.65);}
   double residual=0;for(int i=1;i<20;i++){if(i==10)continue;double sum=0;for(int j=0;j<20;j++)sum+=g[i][j]*(p[i]-p[j]);residual=Math.max(residual,Math.abs(sum));}
   // The existing electrical graph is a normalized assumed boundary, not physiological voltage.
-  return new Frame(b,PhysicsCore.graph(proxy),seconds*2*Math.PI*10,amplitude,rate,residual,observed);
+  return new Frame(b,inverse(proxy,.35,.20),seconds*2*Math.PI*10,amplitude,rate,residual,observed);
  }
- static JSONObject describe(Frame f)throws JSONException{return new JSONObject().put("circulation","unitless arterial/venous resistance network simulation; not measured flow").put("electrical","unitless Kirchhoff network simulation; not measured body current").put("brain","synthetic 10 Hz illustrative oscillation; no EEG measurement").put("boundaryProxyAvailable",f.observed).put("heartRateInputBpm",f.observed&&f.bpm>0?f.bpm:JSONObject.NULL).put("maxConservationResidual",f.residual);}
+ // Regularized inverse: solve (H^T H + lambda K^T K + mu I)x = H^T y.
+ // K is the discrete damped Helmholtz operator on the Kirchhoff graph.
+ static double[] inverse(double measured,double waveNumber,double damping){
+  int n=10;double[][] k=new double[n][n],a=new double[n][n];double[] b=new double[n];
+  for(int[] e:PhysicsCore.EDGES){k[e[0]][e[0]]++;k[e[1]][e[1]]++;k[e[0]][e[1]]--;k[e[1]][e[0]]--;}
+  for(int i=0;i<n;i++)k[i][i]+=damping-waveNumber*waveNumber;
+  for(int i=0;i<n;i++)for(int j=0;j<n;j++){for(int t=0;t<n;t++)a[i][j]+=k[t][i]*k[t][j];if(i==j)a[i][j]+=.05;}
+  a[0][0]+=20;b[0]=20*measured;
+  for(int i=0;i<n;i++){int pivot=i;for(int j=i+1;j<n;j++)if(Math.abs(a[j][i])>Math.abs(a[pivot][i]))pivot=j;double[] row=a[i];a[i]=a[pivot];a[pivot]=row;double tmp=b[i];b[i]=b[pivot];b[pivot]=tmp;double div=a[i][i];for(int j=i;j<n;j++)a[i][j]/=div;b[i]/=div;for(int t=0;t<n;t++){if(t==i)continue;double v=a[t][i];for(int j=i;j<n;j++)a[t][j]-=v*a[i][j];b[t]-=v*b[i];}}
+  return b;
+ }
+ static JSONObject describe(Frame f)throws JSONException{return new JSONObject().put("circulation","unitless arterial/venous resistance network simulation; not measured flow").put("electrical","regularized discrete Kirchhoff-Helmholtz inverse from a normalized wrist proxy; assumed graph and parameters; not measured body current").put("brain","synthetic 10 Hz illustrative oscillation; no EEG measurement").put("boundaryProxyAvailable",f.observed).put("heartRateInputBpm",JSONObject.NULL).put("maxConservationResidual",f.residual);}
 }
