@@ -37,7 +37,7 @@ public class NativeActivity extends Activity implements SensorEventListener,Nati
   java.util.List<NativeScreen.Card> out=new java.util.ArrayList<>();
   double bpm=heart>0?heart:s.bpm;
   out.add(new NativeScreen.Card("body","전신 복원",Math.round(100*r.meanConfidence(0))+"","%",s.fusedGain!=null?"KH + PINN":"KH",null,r.meanConfidence(0),0xff8fe3d6,0));
-  if(s.estimate!=null){String sub=s.vcgLoop!=null?String.format(Locale.ROOT,"QRS 축 %.0f°",s.vcgLoop.axisDeg):"";out.add(new NativeScreen.Card("ecg","심전도",bpm>20?Math.round(bpm)+"":"--","bpm",sub,ecg.isEmpty()?null:physics.recent(ecg,160),s.electricMeanConf,0xffffc067,2));}
+  if(s.estimate!=null){String sub=s.vcgLoop!=null?String.format(Locale.ROOT,"QRS 축 %.0f°",s.vcgLoop.axisDeg):"";out.add(new NativeScreen.Card("ecg","심전도",bpm>20?Math.round(bpm)+"":"--","bpm",sub,ecg.isEmpty()?null:physics.recent(ecg,700),s.electricMeanConf,0xffffc067,2));}
   if(!s.ppgSource.isEmpty())out.add(new NativeScreen.Card("ppg","맥파",bpm>20?Math.round(bpm)+"":"--","bpm",String.format(Locale.ROOT,"PWV %.1f m/s",s.pwv),ppg.isEmpty()?null:physics.recent(ppg,120),s.bloodMeanConf,0xffff7a7a,1));
   if(s.estimate!=null){int n=BodyModel.JOINTS;double[] v=new double[n];double y=s.ecgV.length==0?0:s.ecgV[s.ecgV.length-1]-s.ecgMean;for(int j=0;j<n;j++)v[j]=s.estimate.gain[j]*y;out.add(new NativeScreen.Card("virtual","가상센서",n+"","개","관측 "+Math.round(100*s.estimate.observedFraction)+"%",v,s.estimate.observedFraction,0xffffd28a,2));}
   PoseEstimator pe=r.pose;String act=pe.cadence>0?pe.activity:(pe.sitting>.5?"앉음":"서 있음");

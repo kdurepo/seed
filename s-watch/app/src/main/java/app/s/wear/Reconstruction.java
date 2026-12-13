@@ -287,11 +287,14 @@ final class Reconstruction {
         double mean = 0; for (double a : x) mean += a; mean /= m;
         double var = 0; for (double a : x) var += (a - mean) * (a - mean); if (var < 1e-12) return;
         double dt = span / (m - 1), best = 0; int lag = 0;
-        for (int l = (int) Math.ceil(2 / dt); l <= Math.min(m / 2, (int) (10 / dt)); l++) {
+        int l0 = (int) Math.ceil(2 / dt), l1 = Math.min(m / 2, (int) (10 / dt));
+        double[] ac = new double[l1 + 2]; double top = 0;
+        for (int l = l0; l <= l1 + 1 && l < m; l++) {
             double c = 0; for (int i = l; i < m; i++) c += (x[i] - mean) * (x[i - l] - mean);
-            c /= var * (m - l) / m;
-            if (c > best) { best = c; lag = l; }
+            ac[l] = c / (var * (m - l) / m); if (l <= l1) top = Math.max(top, ac[l]);
         }
+        // first local maximum near the global one: longer lags repeat the same peak at multiples of the period
+        for (int l = l0 + 1; l <= l1; l++) if (ac[l] >= ac[l - 1] && ac[l] >= ac[l + 1] && ac[l] > .85 * top) { best = ac[l]; lag = l; break; }
         if (lag > 0 && best > .3) personal.respiration(60 / (lag * dt), best);
     }
 
@@ -347,10 +350,13 @@ final class Reconstruction {
         boolean pinnElectric = data == LAYER_PINN && s.pinnElectric != null;
         if ((data == LAYER_ELECTRIC && s.electricGain != null) || pinnElectric) {
             double t = s.ecgT[s.ecgT.length - 1] - 900 + Math.min(900, now - s.wall);
-            float y = (float) ((sample(s.ecgT, s.ecgV, t) - s.ecgMean) / s.electricPeak);
+            // display: hold the strongest deflection over ±40 ms so the brief QRS is visible at 60 fps, then compress
+            double best = 0;
+            for (int k = -4; k <= 4; k++) { double v = sample(s.ecgT, s.ecgV, t + 10 * k) - s.ecgMean; if (Math.abs(v) > Math.abs(best)) best = v * (1 - .08 * Math.abs(k)); }
+            double yn = best / s.electricPeak;
             boolean fused = layer != LAYER_ELECTRIC && !pinnElectric && s.fusedGain != null;
             float[] g = pinnElectric ? s.pinnElectric : fused ? s.fusedGain : s.electricGain;
-            for (int v = 0; v < nv; v++) field[v] = g[v] * y;
+            for (int v = 0; v < nv; v++) { double u = g[v] * yn; field[v] = (float) (Math.signum(u) * Math.sqrt(Math.min(1, Math.abs(u)))); } // perceptual compression
             System.arraycopy(pinnElectric ? s.pinnElectricConf : fused ? s.fusedConf : s.electricConf, 0, conf, 0, nv);
         } else if (data == LAYER_BLOOD && s.bloodConf != null) {
             long base = s.ppgTemplate ? now : (long) (s.ppgT[s.ppgT.length - 1] - 1200 + Math.min(900, now - s.wall));

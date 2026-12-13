@@ -18,6 +18,7 @@ final class NativeScreen extends View {
         }
         private static float[] norm(double[] x) {
             if (x == null || x.length < 2) return null;
+            if (x.length > 120) { double[] y = new double[120]; for (int i = 0; i < 120; i++) { int a = i * x.length / 120, b = Math.max(a + 1, (i + 1) * x.length / 120); double hi = x[a], lo = x[a]; for (int k = a; k < b; k++) { hi = Math.max(hi, x[k]); lo = Math.min(lo, x[k]); } y[i] = Math.abs(hi) > Math.abs(lo) ? hi : lo; } x = y; }
             double lo = Double.MAX_VALUE, hi = -Double.MAX_VALUE;
             for (double v : x) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
             double d = Math.max(1e-12, hi - lo); float[] r = new float[x.length];
@@ -87,7 +88,7 @@ final class NativeScreen extends View {
     private void drawCard(Canvas c, Card k, float cx, float top, float cw, float ch, float s, int alpha) {
         RectF r = new RectF(cx - cw / 2, top, cx + cw / 2, top + ch);
         p.setShader(null); p.setStyle(Paint.Style.FILL);
-        p.setColor((Math.min(255, alpha * 200 / 255) << 24) | 0x0e1d24); c.drawRoundRect(r, s * .045f, s * .045f, p);
+        p.setColor((Math.min(255, alpha * 175 / 255) << 24) | 0x0e1d24); c.drawRoundRect(r, s * .045f, s * .045f, p);
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.2f); p.setColor((alpha * 90 / 255 << 24) | (k.color & 0xffffff)); c.drawRoundRect(r, s * .045f, s * .045f, p); p.setStyle(Paint.Style.FILL);
         int a = alpha << 24;
         // title row
@@ -97,7 +98,7 @@ final class NativeScreen extends View {
         if (k.conf >= 0) { p.setTextAlign(Paint.Align.RIGHT); p.setTextSize(s * .03f); p.setColor(a | 0x7f9a9e); c.drawText(Math.round(k.conf * 100) + "%", r.right - s * .035f, r.top + s * .057f, p); }
         // value
         p.setTextAlign(Paint.Align.LEFT); p.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); p.setTextSize(s * .085f); p.setColor(a | 0xeefcf9);
-        float vx = r.left + s * .04f, vy = r.top + ch * .62f;
+        float vx = r.left + s * .04f, vy = r.top + ch * .67f;
         c.drawText(k.value, vx, vy, p); float vw = p.measureText(k.value);
         p.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL)); p.setTextSize(s * .032f); p.setColor(a | 0x9fb6bf);
         c.drawText(k.unit, vx + vw + s * .012f, vy, p);
@@ -190,18 +191,18 @@ final class NativeScreen extends View {
         // sensor card bar
         java.util.List<Card> list = cards;
         if (!list.isEmpty()) {
-            int i = cardIndex(list); float cw = w * .7f, ch = s * .2f, top = h * .62f;
+            int i = cardIndex(list); float cw = w * .7f, ch = s * .235f, top = h * .615f;
             if (Math.abs(swipe) > 1) {
                 int j = Math.floorMod(i + (swipe < 0 ? 1 : -1), list.size());
                 float f = Math.min(1, Math.abs(swipe) / cw);
                 drawCard(c, list.get(i), cx + swipe, top, cw, ch, s, (int) (255 * (1 - .6f * f)));
                 if (j != i) drawCard(c, list.get(j), cx + swipe + (swipe < 0 ? cw + s * .04f : -cw - s * .04f), top, cw, ch, s, (int) (255 * (.4f + .6f * f)));
             } else drawCard(c, list.get(i), cx, top, cw, ch, s, 255);
-            int n = list.size(); float dy = top + ch + s * .03f, gap = s * .022f, x0 = cx - gap * (n - 1) / 2;
+            int n = list.size(); float dy = top + ch + s * .025f, gap = s * .022f, x0 = cx - gap * (n - 1) / 2;
             for (int k = 0; k < n; k++) circle(c, x0 + gap * k, dy, k == i ? s * .007f : s * .0045f, k == i ? 0xffe4fbf6 : 0x667f9a9e);
         }
         // assistant bubble
-        float bx = cx, by = h * .925f, br = s * .045f;
+        float bx = cx, by = h * .935f, br = s * .04f;
         int stateColor = state.equals("listen") ? 0xff71f2cf : state.equals("think") ? 0xff65b9e8 : state.equals("speak") ? 0xffefb36c : 0x5546707a;
         ring(c, bx, by, br * 1.25f, stateColor, 2);
         p.setShader(new LinearGradient(bx - br, by - br, bx + br, by + br, 0xffd5fff5, 0xff3f958d, Shader.TileMode.CLAMP));
@@ -224,7 +225,7 @@ final class NativeScreen extends View {
     @Override public boolean onTouchEvent(MotionEvent e) {
         float x = e.getX(), y = e.getY(), w = getWidth(), h = getHeight();
         switch (e.getActionMasked()) {
-            case MotionEvent.ACTION_DOWN: lastX = downX = x; downY = y; moved = false; cardDrag = y > h * .58f && y < h * .86f && !cards.isEmpty(); swipe = 0; return true;
+            case MotionEvent.ACTION_DOWN: lastX = downX = x; downY = y; moved = false; cardDrag = y > h * .6f && y < h * .87f && !cards.isEmpty(); swipe = 0; return true;
             case MotionEvent.ACTION_MOVE:
                 if (cardDrag) { swipe = x - downX; if (Math.abs(swipe) > 6) moved = true; invalidate(); return true; }
                 float dx = x - lastX;
@@ -243,7 +244,7 @@ final class NativeScreen extends View {
                     else if (x < w * .35f && y < h * .36f) actions.layer();
                     else if (x < w * .18f && Math.abs(y - h * .5f) < h * .1f) actions.sensors();
                     else if (x > w * .82f && Math.abs(y - h * .5f) < h * .1f) actions.phone();
-                    else if (y > h * .86f) actions.listen();
+                    else if (y > h * .87f) actions.listen();
                     else { if (zoom > 1.01f) { zoom = 1; focusX = 0; focusY = 0; region = "전체"; } else { message = ""; } invalidate(); }
                 }
                 return true;

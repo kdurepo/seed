@@ -105,4 +105,13 @@ public class ReconstructionTest {
         int o = j * 16;
         return new double[]{m[o] * p[0] + m[o + 4] * p[1] + m[o + 8] * p[2] + m[o + 12], m[o + 1] * p[0] + m[o + 5] * p[1] + m[o + 9] * p[2] + m[o + 13], m[o + 2] * p[0] + m[o + 6] * p[1] + m[o + 10] * p[2] + m[o + 14]};
     }
+
+    /** Respiration picks the fundamental period, not a multiple of it. */
+    @Test public void respirationFindsFundamental() {
+        Reconstruction r = new Reconstruction();
+        int m = 3750; double[][] p = new double[2][m];
+        for (int i = 0; i < m; i++) { double t = i * .008; p[0][i] = i * 8; p[1][i] = 1000 - 50 * Reconstruction.template((t * 1.2) % 1) + 10 * Math.sin(2 * Math.PI * .4 * t); }
+        for (int k = 0; k < 6; k++) r.respiration(p);
+        assertEquals(24, r.personal.respRate, 1.5);
+    }
 }
