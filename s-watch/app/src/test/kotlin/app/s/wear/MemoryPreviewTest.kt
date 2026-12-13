@@ -73,8 +73,8 @@ class MemoryPreviewTest {
 
         a.mood = Mood.Thinking
         a.plan.add(MemoryActivity.PlanRow("location_get", a.getString(R.string.tool_location_get).removeSuffix(a.getString(R.string.plan_busy_suffix)), "37.556 N 126.910 E", true))
-        a.plan.add(MemoryActivity.PlanRow("map_analyze", a.getString(R.string.tool_map_analyze).removeSuffix(a.getString(R.string.plan_busy_suffix)), "녹지와 건물", true))
-        a.plan.add(MemoryActivity.PlanRow("math_eval", a.getString(R.string.tool_math_eval).removeSuffix(a.getString(R.string.plan_busy_suffix)), "web-mercator-ground-resolution", false))
+        a.plan.add(MemoryActivity.PlanRow("image_analyze", a.getString(R.string.tool_image_analyze).removeSuffix(a.getString(R.string.plan_busy_suffix)), "녹지와 건물", true))
+        a.plan.add(MemoryActivity.PlanRow("math_eval", a.getString(R.string.tool_math_eval).removeSuffix(a.getString(R.string.plan_busy_suffix)), "ground resolution", false))
         a.plan.add(MemoryActivity.PlanRow("show_ui", a.getString(R.string.plan_build_screen), "", false))
         settle(450)
         shot("02b-work-plan")

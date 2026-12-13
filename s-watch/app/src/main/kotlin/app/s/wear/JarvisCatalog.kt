@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -66,6 +67,7 @@ object Hud {
     var Cyan = Color.Unspecified; var Magenta = Color.Unspecified; var Green = Color.Unspecified; var Amber = Color.Unspecified
     var Text = Color.Unspecified; var Dim = Color.Unspecified; var White = Color.Unspecified
     var Layers: List<Color> = emptyList()
+    fun hex(c: Color): String = String.format("#%06X", c.toArgb() and 0xFFFFFF)
 
     @JvmStatic fun init(ctx: Context) {
         fun c(id: Int) = Color(ctx.getColor(id))
@@ -459,30 +461,42 @@ internal object HudRow : A2uiBasicCatalogV1.Row by androidx.compose.material3.a2
 }
 
 /**
- * Real 3D map: MapLibre Native (BSD-2) with satellite imagery and OpenStreetMap building heights extruded in 3D
- * (style in res/raw/map_style.json). Tilt, turn and zoom with fingers; a cyan pin marks the point asked about.
+ * Live map with optional 3D buildings: MapLibre Native (BSD-2). The app holds no map addresses: Jarvis passes the
+ * raster tile template it found (satellite, terrain, weather radar...) and, if it found one, a vector source with heights.
  */
 internal object Map3DComponent : A2uiComponent {
-    val Lat = A2uiProperty.number(key = "lat", description = "Latitude of the centre (from location_get or a search).")
+    val Tiles = A2uiProperty.string(key = "tiles", description = "https raster tile URL template with {z} {x} {y}, found at run time (any imagery or map).")
+    val TileSize = A2uiProperty.number(key = "tileSize", description = "256 (default) or 512.")
+    val Attribution = A2uiProperty.string(key = "attribution", description = "Credit line the source requires.")
+    val Buildings = A2uiProperty.string(key = "buildings", description = "Optional https vector source (TileJSON URL or template) with building footprints for 3D.")
+    val Layer = A2uiProperty.string(key = "buildingLayer", description = "source-layer of the buildings.")
+    val Height = A2uiProperty.string(key = "heightProperty", description = "feature property with height in metres.")
+    val Base = A2uiProperty.string(key = "baseProperty", description = "feature property with base height, optional.")
+    val Lat = A2uiProperty.number(key = "lat", description = "Latitude of the centre.")
     val Lon = A2uiProperty.number(key = "lon", description = "Longitude of the centre.")
-    val Zoom = A2uiProperty.number(key = "zoom", description = "3 to 19; 16-17 shows the blocks around a person, 12 a city.")
-    val Pitch = A2uiProperty.number(key = "pitch", description = "Tilt 0-60 degrees; 55 shows buildings in 3D.")
-    val Bearing = A2uiProperty.number(key = "bearing", description = "Map rotation in degrees.")
-    val Label = A2uiProperty.string(key = "label", description = "Short caption over the map, e.g. the place or radius.")
+    val Zoom = A2uiProperty.number(key = "zoom", description = "0 to 20.")
+    val Pitch = A2uiProperty.number(key = "pitch", description = "Tilt 0-60 degrees.")
+    val Bearing = A2uiProperty.number(key = "bearing", description = "Rotation in degrees.")
+    val Label = A2uiProperty.string(key = "label", description = "Short caption over the map.")
 
     override val name = "Map3D"
-    override val description = "Live satellite map with real 3D buildings around a point. Use for anything about places: my surroundings, a destination, land use."
-    override val properties: List<A2uiProperty<*>> = listOf(Lat, Lon, Zoom, Pitch, Bearing, Label)
+    override val description = "Live, touchable map from tile sources you found, centred on lat/lon with a pin; tilt it and add building heights for 3D."
+    override val properties: List<A2uiProperty<*>> = listOf(Tiles, TileSize, Attribution, Buildings, Layer, Height, Base, Lat, Lon, Zoom, Pitch, Bearing, Label)
 
     @Composable
     override fun A2uiComponentScope.Content(properties: A2uiComponentProperties, modifier: Modifier) {
-        val ctx = LocalContext.current
+        val tiles = properties[Tiles] ?: return
         val lat = (properties[Lat] as? Number)?.toDouble() ?: return
         val lon = (properties[Lon] as? Number)?.toDouble() ?: return
-        val zoom = (properties[Zoom] as? Number)?.toDouble() ?: 16.5
-        val pitch = (properties[Pitch] as? Number)?.toDouble() ?: 55.0
+        val style = runCatching {
+            app.s.wear.memory.MapStyle.build(tiles, (properties[TileSize] as? Number)?.toInt() ?: 256, properties[Attribution],
+                properties[Buildings], properties[Layer], properties[Height], properties[Base], Hud.hex(Hud.Cyan), Hud.hex(Hud.Navy))
+        }.getOrNull() ?: return
+        val zoom = (properties[Zoom] as? Number)?.toDouble() ?: 16.0
+        val pitch = (properties[Pitch] as? Number)?.toDouble() ?: 0.0
         val bearing = (properties[Bearing] as? Number)?.toDouble() ?: 0.0
         val label = properties[Label]
+        val credit = properties[Attribution]
         Box(modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(26.dp))) {
             androidx.compose.ui.viewinterop.AndroidView(
                 factory = { c ->
@@ -493,9 +507,7 @@ internal object Map3DComponent : A2uiComponent {
                             map.uiSettings.isAttributionEnabled = false
                             map.uiSettings.isLogoEnabled = false
                             map.uiSettings.isCompassEnabled = false
-                            map.setStyle(org.maplibre.android.maps.Style.Builder().fromJson(GeoMap.style(c, false))) { st ->
-                                GeoMap.pin(st, lat, lon)
-                            }
+                            map.setStyle(org.maplibre.android.maps.Style.Builder().fromJson(style)) { st -> GeoMap.pin(st, lat, lon) }
                             map.cameraPosition = org.maplibre.android.camera.CameraPosition.Builder()
                                 .target(org.maplibre.android.geometry.LatLng(lat, lon)).zoom(zoom).tilt(pitch).bearing(bearing).build()
                         }
@@ -506,36 +518,32 @@ internal object Map3DComponent : A2uiComponent {
             )
             if (label != null) Text(label, color = Hud.Text, fontSize = 9.sp, modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp)
                 .clip(RoundedCornerShape(50)).background(Hud.Navy.copy(alpha = .82f)).padding(horizontal = 10.dp, vertical = 3.dp))
-            Text(ctx.getString(R.string.map_attribution), color = Hud.Dim, fontSize = 6.sp, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp))
+            if (!credit.isNullOrEmpty()) Text(credit, color = Hud.Dim, fontSize = 6.sp, maxLines = 1, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp))
         }
     }
 }
 
-/** Shared MapLibre setup: one init, styles from res/raw, the centre pin, and off-screen snapshots for analysis. */
+/** Shared MapLibre setup: one init, the centre pin, and off-screen renders for image analysis. */
 internal object GeoMap {
     @Volatile private var ready = false
     fun init(c: Context) { if (!ready) { org.maplibre.android.MapLibre.getInstance(c.applicationContext); ready = true } }
-    fun style(c: Context, analysis: Boolean): String =
-        c.resources.openRawResource(if (analysis) R.raw.map_style_analysis else R.raw.map_style).bufferedReader().use { it.readText() }
 
     fun pin(st: org.maplibre.android.maps.Style, lat: Double, lon: Double) {
         val src = org.maplibre.android.style.sources.GeoJsonSource("pin", org.maplibre.geojson.Point.fromLngLat(lon, lat))
         st.addSource(src)
         st.addLayer(org.maplibre.android.style.layers.CircleLayer("pin-halo", "pin").withProperties(
             org.maplibre.android.style.layers.PropertyFactory.circleRadius(14f),
-            org.maplibre.android.style.layers.PropertyFactory.circleColor(Hud.Cyan.toArgbInt()),
+            org.maplibre.android.style.layers.PropertyFactory.circleColor(Hud.hex(Hud.Cyan)),
             org.maplibre.android.style.layers.PropertyFactory.circleOpacity(.25f)))
         st.addLayer(org.maplibre.android.style.layers.CircleLayer("pin-dot", "pin").withProperties(
             org.maplibre.android.style.layers.PropertyFactory.circleRadius(5f),
-            org.maplibre.android.style.layers.PropertyFactory.circleColor(Hud.Cyan.toArgbInt()),
-            org.maplibre.android.style.layers.PropertyFactory.circleStrokeColor(Hud.Navy.toArgbInt()),
+            org.maplibre.android.style.layers.PropertyFactory.circleColor(Hud.hex(Hud.Cyan)),
+            org.maplibre.android.style.layers.PropertyFactory.circleStrokeColor(Hud.hex(Hud.Navy)),
             org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth(1.5f)))
     }
 
-    private fun Color.toArgbInt(): Int = android.graphics.Color.argb((alpha * 255).toInt(), (red * 255).toInt(), (green * 255).toInt(), (blue * 255).toInt())
-
-    /** Blocking: renders on the main thread via MapSnapshotter and waits up to 25 s for the tiles. */
-    fun snapshot(c: Context, lat: Double, lon: Double, zoom: Double, pitch: Double, bearing: Double): ByteArray? {
+    /** Blocking: renders a style around a point on the main thread via MapSnapshotter, waiting up to 25 s for tiles. */
+    fun snapshot(c: Context, style: String, lat: Double, lon: Double, zoom: Double, pitch: Double, bearing: Double): ByteArray? {
         val done = java.util.concurrent.CountDownLatch(1)
         var out: ByteArray? = null
         var snap: org.maplibre.android.snapshotter.MapSnapshotter? = null
@@ -544,7 +552,7 @@ internal object GeoMap {
                 init(c)
                 val o = org.maplibre.android.snapshotter.MapSnapshotter.Options(512, 512)
                     .withPixelRatio(1f)
-                    .withStyleBuilder(org.maplibre.android.maps.Style.Builder().fromJson(style(c, true)))
+                    .withStyleBuilder(org.maplibre.android.maps.Style.Builder().fromJson(style))
                     .withCameraPosition(org.maplibre.android.camera.CameraPosition.Builder()
                         .target(org.maplibre.android.geometry.LatLng(lat, lon)).zoom(zoom).tilt(pitch).bearing(bearing).build())
                     .withLogo(false)

@@ -33,6 +33,7 @@ public final class Knowledge {
     public Knowledge(JSONArray builtIn, File userFile) {
         this.userFile = userFile;
         try { addAll(builtIn, true); } catch (Exception ignored) {}
+        try { if (userFile != null && userFile.exists()) addAll(new JSONArray(new String(Files.readAllBytes(userFile.toPath()), StandardCharsets.UTF_8)), false); } catch (Exception ignored) {}
     }
 
     static String read(InputStream in) throws Exception {

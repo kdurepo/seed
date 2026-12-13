@@ -33,8 +33,8 @@ public final class Jarvis {
         void openBody(int layer);
         /** Asks the user for location access on the UI thread. */
         void requestLocation();
-        /** Renders the satellite map around a point to a JPEG (blocking, off the UI thread); null if it cannot. */
-        byte[] mapSnapshot(double lat, double lon, double zoom, double pitch, double bearing);
+        /** Renders a map style around a point to a JPEG (blocking, off the UI thread); null if it cannot. */
+        byte[] mapSnapshot(String style, double lat, double lon, double zoom, double pitch, double bearing);
     }
 
     private static Jarvis instance;
@@ -170,22 +170,41 @@ public final class Jarvis {
     private volatile boolean toolCacheNodes;
 
     /** Compact tool list: the screen is part of the reply, so no show_ui round trip; node tools only when a node is approved. */
-    /** Renders the satellite map, then asks the same model (vision input) the question about the picture. */
-    JSONObject mapAnalyze(Screen s, JSONObject args) throws Exception {
-        if (s == null) return new JSONObject().put("error", "no_screen");
-        double lat = args.getDouble("lat"), lon = args.getDouble("lon");
-        double zoom = Math.max(3, Math.min(19, args.optDouble("zoom", 17))), pitch = Math.max(0, Math.min(60, args.optDouble("pitch", 0)));
-        byte[] jpg = s.mapSnapshot(lat, lon, zoom, pitch, args.optDouble("bearing", 0));
-        if (jpg == null) return new JSONObject().put("error", "snapshot_failed");
-        String b64 = android.util.Base64.encodeToString(jpg, android.util.Base64.NO_WRAP);
+    /** Gets the picture (an https image, or a map view rendered from tiles the model found) and asks the same model about it. */
+    JSONObject imageAnalyze(Screen s, JSONObject args) throws Exception {
+        byte[] img;
+        String mime = "image/jpeg";
+        JSONObject out = new JSONObject();
+        String url = args.optString("url", ""), tiles = args.optString("tiles", "");
+        if (!url.isEmpty()) {
+            if (!url.startsWith("https://")) return new JSONObject().put("error", "url must be https");
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+            c.setConnectTimeout(15000); c.setReadTimeout(30000);
+            c.setRequestProperty("User-Agent", Web.userAgent);
+            int code = c.getResponseCode();
+            if (code < 200 || code >= 300) return new JSONObject().put("error", "HTTP " + code);
+            String type = String.valueOf(c.getContentType());
+            if (!type.startsWith("image/")) return new JSONObject().put("error", "not an image: " + type);
+            mime = type.split(";")[0];
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            try (java.io.InputStream in = c.getInputStream()) { byte[] buf = new byte[16384]; int n; while ((n = in.read(buf)) != -1) { if (bos.size() + n > 4_000_000) return new JSONObject().put("error", "image over 4 MB"); bos.write(buf, 0, n); } }
+            img = bos.toByteArray();
+            out.put("source", url);
+        } else if (!tiles.isEmpty()) {
+            if (s == null) return new JSONObject().put("error", "no_screen");
+            double lat = args.getDouble("lat"), lon = args.getDouble("lon");
+            double zoom = Math.max(0, Math.min(20, args.optDouble("zoom", 16))), pitch = Math.max(0, Math.min(60, args.optDouble("pitch", 0)));
+            String style = app.s.wear.memory.MapStyle.build(tiles, args.optInt("tileSize", 256), "", null, null, null, null, "#000000", "#000000");
+            img = s.mapSnapshot(style, lat, lon, zoom, pitch, args.optDouble("bearing", 0));
+            if (img == null) return new JSONObject().put("error", "render_failed");
+            out.put("source", tiles).put("lat", lat).put("lon", lon).put("zoom", zoom).put("width_px", 512);
+        } else return new JSONObject().put("error", "give url or tiles");
+        String b64 = android.util.Base64.encodeToString(img, android.util.Base64.NO_WRAP);
         JSONArray content = new JSONArray()
-                .put(new JSONObject().put("type", "text").put("text", ctx.getString(R.string.map_analyze_prompt, args.optString("question"), zoom, lat, lon)))
-                .put(new JSONObject().put("type", "image_url").put("image_url", new JSONObject().put("url", "data:image/jpeg;base64," + b64)));
-        JSONArray msgs = new JSONArray().put(new JSONObject().put("role", "user").put("content", content));
-        JSONObject r = hub.llm.chat(msgs, null);
-        double metersAcross = 40075016.686 * Math.cos(Math.toRadians(lat)) / Math.pow(2, zoom); // MapLibre: the world is 512 * 2^zoom px wide, the snapshot is 512 px
-        return new JSONObject().put("analysis", clean(r.optString("content", ""))).put("lat", lat).put("lon", lon).put("zoom", zoom)
-                .put("meters_across", Math.round(metersAcross)).put("imagery", ctx.getString(R.string.map_attribution));
+                .put(new JSONObject().put("type", "text").put("text", ctx.getString(R.string.image_analyze_prompt, args.optString("question"))))
+                .put(new JSONObject().put("type", "image_url").put("image_url", new JSONObject().put("url", "data:" + mime + ";base64," + b64)));
+        JSONObject r = hub.llm.chat(new JSONArray().put(new JSONObject().put("role", "user").put("content", content)), null);
+        return out.put("analysis", clean(r.optString("content", "")));
     }
 
     /** One short line about a tool call for the plan list: the first plain argument (query, id, expression...). */
@@ -201,7 +220,7 @@ public final class Jarvis {
     /** Names of the tools offered to the model, plus the ones run() handles directly. */
     java.util.Set<String> toolNames() {
         java.util.Set<String> n = new java.util.HashSet<>(java.util.Arrays.asList("web_search", "web_fetch", "knowledge_search", "knowledge_add",
-                "knowledge_list", "sensors_list", "sensors_read", "math_eval", "series_analyze", "open_body_hud", "show_ui", "ui_catalog", "location_get", "map_analyze"));
+                "knowledge_list", "sensors_list", "sensors_read", "math_eval", "series_analyze", "open_body_hud", "show_ui", "ui_catalog", "location_get", "image_analyze"));
         try { JSONArray t = tools(); for (int i = 0; i < t.length(); i++) n.add(t.getJSONObject(i).getJSONObject("function").getString("name")); } catch (Exception ignored) {}
         return n;
     }
@@ -220,10 +239,10 @@ public final class Jarvis {
                 new JSONObject().put("sensors", strs).put("seconds", new JSONObject().put("type", "number")), "sensors"));
         a.put(Hub.fn("open_body_hud", "Open the full-screen 3D body HUD with the ECG/PPG/IMU pipeline. layer 0 body, 1 electric, 2 pulse, 3 confidence, 4 PINN.", new JSONObject().put("layer", new JSONObject().put("type", "integer"))));
         a.put(Hub.fn("location_get", "The watch's current position: lat, lon, accuracy_m and a place name when known.", new JSONObject()));
-        a.put(Hub.fn("map_analyze", "Look at real satellite imagery around a point with a vision model and answer a question about it (land use, green space, buildings, water, roads, changes visible). zoom 12-19 (17 = about 500 m across), pitch 0 for straight down.",
-                new JSONObject().put("lat", new JSONObject().put("type", "number")).put("lon", new JSONObject().put("type", "number"))
-                        .put("zoom", new JSONObject().put("type", "number")).put("pitch", new JSONObject().put("type", "number"))
-                        .put("question", Hub.str("what to look for")), "lat", "lon", "question"));
+        a.put(Hub.fn("image_analyze", "Look at any picture with the vision model and answer a question about it. Give url (an https image you found), or tiles (an https raster tile template with {z} {x} {y} you found) with lat, lon, zoom (and pitch) to render that map view first.",
+                new JSONObject().put("question", Hub.str("what to look for")).put("url", Hub.str("https image URL"))
+                        .put("tiles", Hub.str("https tile URL template")).put("lat", new JSONObject().put("type", "number")).put("lon", new JSONObject().put("type", "number"))
+                        .put("zoom", new JSONObject().put("type", "number")).put("pitch", new JSONObject().put("type", "number")), "question"));
         a.put(Hub.fn("web_search", "Search the web.", new JSONObject().put("query", Hub.str("search words")), "query"));
         a.put(Hub.fn("web_fetch", "Read a web page (https).", new JSONObject().put("url", Hub.str("https URL")), "url"));
         a.put(Hub.fn("math_eval", "Evaluate expressions in order; 'name = expr' assigns. sin cos tan asin acos atan exp ln log log10 sqrt abs pow hypot min max floor ceil round, pi e.",
@@ -261,7 +280,7 @@ public final class Jarvis {
                 if ("location_permission".equals(g.optString("error")) && s != null) s.requestLocation();
                 return g;
             }
-            case "map_analyze": return mapAnalyze(s, args);
+            case "image_analyze": return imageAnalyze(s, args);
             case "web_search": return Web.search(args.getString("query"), 6);
             case "web_fetch": return Web.fetch(args.getString("url"), 6000);
             case "math_eval": return MathTool.evalJson(args);

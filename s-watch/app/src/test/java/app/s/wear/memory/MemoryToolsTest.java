@@ -31,13 +31,10 @@ public class MemoryToolsTest {
     }
 
     @Test public void knowledgeSearchAndLearn() throws Exception {
-        JSONArray built = new JSONArray(new String(Files.readAllBytes(Paths.get("src/main/res/raw/knowledge.json")), "UTF-8"));
         File f = File.createTempFile("knowledge", ".json");
-        Knowledge k = new Knowledge(built, f);
-        assertTrue(k.size() >= 10);
-        assertEquals("Kirchhoff Current Law", k.search("kirchhoff current", 3).getJSONObject(0).getString("name"));
-        assertEquals("Physics Informed Neural Network", k.search("physics informed neural", 3).getJSONObject(0).getString("name"));
+        Knowledge k = new Knowledge(new JSONArray(), f);
         k.add(new JSONObject().put("name", "Faraday Law").put("category", "physics").put("equation", "emf = -dPhi/dt"));
+        k.add(new JSONObject().put("name", "Ohm Law").put("category", "physics").put("equation", "V = I R"));
         assertEquals("Faraday Law", k.search("faraday", 1).getJSONObject(0).getString("name"));
         assertTrue(new String(Files.readAllBytes(f.toPath()), "UTF-8").contains("Faraday"));
         f.delete();
@@ -96,30 +93,34 @@ public class MemoryToolsTest {
         assertEquals("맑아요.", app.s.wear.Jarvis.parse("맑아요. <tool_result>x</tool_result>").say);
     }
 
-    /** Every knowledge node that carries compute lines must run through math_eval with sample inputs and give finite outputs. */
-    @Test public void knowledgeComputeLinesRun() throws Exception {
-        JSONArray nodes = new JSONArray(new String(Files.readAllBytes(Paths.get("src/main/res/raw/knowledge.json")), "UTF-8"));
-        JSONObject samples = new JSONObject("{\"lat\":37.556,\"zoom\":17,\"width_px\":512,\"lat1\":37.556,\"lon1\":126.91,\"lat2\":37.5665,\"lon2\":126.978,"
-                + "\"R\":0.2,\"G\":0.35,\"B\":0.15,\"x1\":0.35,\"x2\":0.31,\"n\":172,\"solar_time\":12,\"L_m\":20,\"h_deg\":45,\"f_peak\":1.2}");
-        int ran = 0;
-        for (int i = 0; i < nodes.length(); i++) {
-            JSONObject n = nodes.getJSONObject(i);
-            assertFalse("node needs an id: " + n, n.optString("id").isEmpty());
-            JSONArray compute = n.optJSONArray("compute");
-            if (compute == null) continue;
-            JSONObject out = MathTool.evalJson(new JSONObject().put("expressions", compute).put("variables", samples));
-            for (int k = 0; k < n.getJSONArray("outputs").length(); k++) {
-                String o = n.getJSONArray("outputs").getString(k);
-                double v = out.getJSONObject("results").getDouble(o);
-                assertTrue(n.getString("id") + " " + o + " = " + v, Double.isFinite(v));
-            }
-            ran++;
-        }
-        assertEquals(7, ran);
-        // spot checks against known values
-        JSONObject g = MathTool.evalJson(new JSONObject().put("expressions", nodes.getJSONObject(14).getJSONArray("compute")).put("variables", samples));
-        assertEquals(0.473, g.getJSONObject("results").getDouble("mpp"), 0.005);          // m per px at z17, 37.6 N (512 px world tiles)
-        JSONObject h = MathTool.evalJson(new JSONObject().put("expressions", nodes.getJSONObject(15).getJSONArray("compute")).put("variables", samples));
-        assertEquals(6110, h.getJSONObject("results").getDouble("d_m"), 80);            // Mangwon to Seoul City Hall, about 6 km
+    /** Nothing domain-specific ships in the app: the built-in knowledge is empty, and a learned formula runs through math_eval. */
+    @Test public void knowledgeStartsEmptyAndLearnedFormulasRun() throws Exception {
+        JSONArray builtIn = new JSONArray(new String(Files.readAllBytes(Paths.get("src/main/res/raw/knowledge.json")), "UTF-8"));
+        assertEquals(0, builtIn.length());
+        File f = File.createTempFile("learned", ".json");
+        f.delete();
+        Knowledge k = new Knowledge(builtIn, f);
+        // what Jarvis would save after finding a formula on the web
+        JSONObject node = new JSONObject("{\"name\":\"Ground resolution\",\"category\":\"geodesy\",\"keywords\":[\"위성\",\"해상도\"],"
+                + "\"compute\":[\"mpp = 40075016.686*cos(lat*pi/180)/(256*pow(2,zoom))\"],\"outputs\":[\"mpp\"]}");
+        k.add(node);
+        JSONArray hit = k.search("위성으로 확대", 3);
+        assertEquals(1, hit.length());
+        JSONObject out = MathTool.evalJson(new JSONObject().put("expressions", hit.getJSONObject(0).getJSONArray("compute"))
+                .put("variables", new JSONObject().put("lat", 37.556).put("zoom", 17)));
+        assertEquals(0.947, out.getJSONObject("results").getDouble("mpp"), 0.005);
+        assertEquals(1, new Knowledge(builtIn, f).size());   // persisted for the next request
+        f.delete();
+    }
+
+    /** The map style comes only from sources the model passes; nothing is built in. */
+    @Test public void mapStyleUsesOnlyGivenSources() throws Exception {
+        String st = MapStyle.build("https://example.org/t/{z}/{y}/{x}.jpg", 256, "Example", "https://example.org/v.json", "building", "render_height", null, "#5EE6FF", "#070B14");
+        JSONObject o = new JSONObject(st);
+        assertEquals("https://example.org/t/{z}/{y}/{x}.jpg", o.getJSONObject("sources").getJSONObject("img").getJSONArray("tiles").getString(0));
+        assertEquals("https://example.org/v.json", o.getJSONObject("sources").getJSONObject("bld").getString("url"));
+        assertEquals("fill-extrusion", o.getJSONArray("layers").getJSONObject(2).getString("type"));
+        assertEquals(2, new JSONObject(MapStyle.build("https://example.org/{z}/{x}/{y}.png", 256, "", null, null, null, null, "#fff", "#000")).getJSONArray("layers").length());
+        try { MapStyle.build("http://plain/{z}", 256, "", null, null, null, null, "#fff", "#000"); fail(); } catch (IllegalArgumentException expected) {}
     }
 }

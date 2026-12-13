@@ -235,8 +235,8 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
         runOnUiThread { requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 9) }
     }
 
-    override fun mapSnapshot(lat: Double, lon: Double, zoom: Double, pitch: Double, bearing: Double): ByteArray? =
-        GeoMap.snapshot(this, lat, lon, zoom, pitch, bearing)
+    override fun mapSnapshot(style: String, lat: Double, lon: Double, zoom: Double, pitch: Double, bearing: Double): ByteArray? =
+        GeoMap.snapshot(this, style, lat, lon, zoom, pitch, bearing)
 
     // ---------- talking ----------
 
