@@ -121,10 +121,6 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
     internal var showSettings by mutableStateOf(false)
     internal var showTyping by mutableStateOf(false)
 
-    private val speech = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-        val text = if (r.resultCode == Activity.RESULT_OK) r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() else null
-        if (text.isNullOrBlank()) mood = Mood.Idle else ask(text)
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -182,6 +178,7 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
     override fun onDestroy() {
         if (::jarvis.isInitialized && jarvis.screen === this) jarvis.screen = null
         tts?.shutdown()
+        recognizer?.destroy()
         super.onDestroy()
     }
 
@@ -210,14 +207,40 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
 
     // ---------- talking ----------
 
+    private var recognizer: android.speech.SpeechRecognizer? = null
+
+    /** Speech stays inside the app: SpeechRecognizer with no system dialog; the core turns green while listening. */
     private fun listen() {
         if (!jarvis.ready()) { showSettings = true; return }
-        mood = Mood.Listening
+        if (mood == Mood.Listening) { recognizer?.stopListening(); return }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 8); return
+        }
+        if (!android.speech.SpeechRecognizer.isRecognitionAvailable(this)) { showTyping = true; return }
+        tts?.stop()
+        val r = recognizer ?: android.speech.SpeechRecognizer.createSpeechRecognizer(this).also { recognizer = it }
+        r.setRecognitionListener(object : android.speech.RecognitionListener {
+            override fun onReadyForSpeech(p: Bundle?) { mood = Mood.Listening; step = getString(R.string.memory_listening) }
+            override fun onBeginningOfSpeech() {}
+            override fun onRmsChanged(v: Float) {}
+            override fun onBufferReceived(b: ByteArray?) {}
+            override fun onEndOfSpeech() { step = getString(R.string.memory_thinking) }
+            override fun onError(e: Int) { mood = Mood.Idle; step = ""; if (e == android.speech.SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) showTyping = true }
+            override fun onPartialResults(b: Bundle?) { b?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let { if (it.isNotBlank()) step = it } }
+            override fun onEvent(t: Int, b: Bundle?) {}
+            override fun onResults(b: Bundle?) {
+                val text = b?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                if (text.isNullOrBlank()) { mood = Mood.Idle; step = "" } else ask(text)
+            }
+        })
         val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ko-KR")
-            .putExtra(RecognizerIntent.EXTRA_PROMPT, getString(R.string.memory_listening))
-        try { speech.launch(i) } catch (e: Exception) { mood = Mood.Idle; showTyping = true }
+            .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+        mood = Mood.Listening
+        step = getString(R.string.memory_listening)
+        try { r.startListening(i) } catch (e: Exception) { mood = Mood.Idle; step = ""; showTyping = true }
     }
 
     private fun ask(text: String) {
