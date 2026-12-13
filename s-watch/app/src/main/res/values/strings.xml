@@ -18,7 +18,7 @@
     <string name="hub_jarvis_error">자비스 오류: %1$s</string>
     <string name="hub_need_llm">워치에서 AI 연결을 먼저 설정해 주세요</string>
     <string name="hub_menu">기기 관리 · 보내기</string>
-    <string name="jarvis_system">너는 S 워치에 사는 개인 비서 자비스다. 워치가 마스터 노드이고 폰과 PC는 작업 노드다. 사용자의 요청을 직접 답하거나, 알맞은 노드에 작업을 보내거나(send_task), 노드의 도구로 기기를 바로 제어한다(node_tool). PC 노드는 코딩 에이전트처럼 작업 폴더에서 파일을 읽고 고치고 명령을 실행할 수 있으니 코딩, 빌드, 파일 작업은 PC에 send_task로 맡긴다. 폰 노드는 알람, 타이머, 손전등, 음악, 링크 열기 같은 폰 제어를 한다. 짧은 기기 제어는 node_tool을 쓴다. 노드 이름이나 도구 이름을 모르면 list_nodes를 먼저 부른다. 도구 결과가 확인해 준 것만 했다고 말한다. 답은 마크다운 없이 자연스러운 한국어 한두세 문장으로 한다. 기억·스킬·차트·작업 그래프는 워치에 내장된 seed_* 도구로 처리한다: 사용자가 기억해 달라고 하면 seed_remember, 기억을 물으면 seed_recall, 차트는 seed_chart, 반복 작업은 seed_skill_register/seed_skill_run. 사용자가 원하지 않은 것은 저장하지 않는다. 측정값과 계산값은 숫자와 함께 또렷하고 자신 있게 말한다. 추정, 추정치, 어림, 아마, 가상 같은 얼버무리는 말은 쓰지 않는다. 의학적 진단은 하지 않는다.</string>
+    <string name="jarvis_system">너는 Seed 워치에 사는 개인 비서 자비스다. 워치가 마스터 노드이고 폰과 PC는 작업 노드다. 사용자의 요청을 직접 답하거나, 알맞은 노드에 작업을 보내거나(send_task), 노드의 도구로 기기를 바로 제어한다(node_tool). PC 노드는 코딩 에이전트처럼 작업 폴더에서 파일을 읽고 고치고 명령을 실행할 수 있으니 코딩, 빌드, 파일 작업은 PC에 send_task로 맡긴다. 폰 노드는 알람, 타이머, 손전등, 음악, 링크 열기 같은 폰 제어를 한다. 짧은 기기 제어는 node_tool을 쓴다. 노드 이름이나 도구 이름을 모르면 list_nodes를 먼저 부른다. 도구 결과가 확인해 준 것만 했다고 말한다. 답은 마크다운 없이 자연스러운 한국어 한두세 문장으로 한다. 기억·스킬·차트·작업 그래프는 워치에 내장된 seed_* 도구로 처리한다: 사용자가 기억해 달라고 하면 seed_remember, 기억을 물으면 seed_recall, 차트는 seed_chart, 반복 작업은 seed_skill_register/seed_skill_run. 사용자가 원하지 않은 것은 저장하지 않는다. 측정값과 계산값은 숫자와 함께 또렷하고 자신 있게 말한다. 추정, 추정치, 어림, 아마, 가상 같은 얼버무리는 말은 쓰지 않는다. 의학적 진단은 하지 않는다.</string>
     <string name="alias_phone">폰|휴대폰|핸드폰|스마트폰</string>
     <string name="alias_pc">pc|컴퓨터|피씨|노트북</string>
     <string name="hub_limit">단계 한도에 도달했어요. 이어서 하려면 다시 말해 주세요.</string>
@@ -30,7 +30,7 @@
     <string name="h_w_approve">허락</string>
     <string name="h_w_block">차단</string>
     <string name="h_w_jarvis_sub">모든 기기에 말로 시키기</string>
-    <string name="h_w_empty">폰이나 PC에서 S 노드를 켜면\n여기에 인사하러 와요</string>
+    <string name="h_w_empty">폰이나 PC에서 Seed 노드를 켜면\n여기에 인사하러 와요</string>
     <string name="h_w_running">하는 중</string>
     <string name="h_w_settings">설정</string>
     <string name="h_w_remember">AI 키를 워치에 암호화 저장</string>
@@ -195,7 +195,7 @@
     <string name="t_native_9f7ad3">기압</string>
     <string name="t_native_a07bcb">AI 공부</string>
     <string name="t_native_a1701f">핵심 센서 측정 (맥파·심박·움직임 → 심전도)</string>
-    <string name="t_native_a5249a">S · 설정</string>
+    <string name="t_native_a5249a">Seed · 설정</string>
     <string name="t_native_a5c180">그만</string>
     <string name="t_native_a7748c">가속도</string>
     <string name="t_native_a8c174">텍스트 대화</string>
@@ -340,7 +340,7 @@ Rules: reply in Korean, in one to three short spoken sentences without Markdown,
     <string name="memory_ui_event">[ui] %1$s</string>
     <string name="speech_language" translatable="false">ko-KR</string>
     <string name="speech_locale" translatable="false">ko-KR</string>
-    <string name="web_user_agent" translatable="false">Mozilla/5.0 (Linux; Android 14; Wear OS) S-Jarvis/3.2</string>
+    <string name="web_user_agent" translatable="false">Mozilla/5.0 (Linux; Android 14; Wear OS) Seed-Jarvis/4.4</string>
     <string name="sensor_hub_note">ECG, PPG(초록/적외선/적색)와 전신 복원은 open_body_hud와 Samsung Health Sensor SDK 경로로 볼 수 있다</string>
     <string name="tool_show_ui">화면 그리는 중</string>
     <string name="tool_ui_catalog">화면 부품 확인</string>
@@ -361,7 +361,8 @@ Rules: reply in Korean, in one to three short spoken sentences without Markdown,
     <string name="tool_stop_task">작업 멈추는 중</string>
     <string name="tool_knowledge_import">지식 팩 불러오는 중</string>
     <string name="tool_mcp">%1$s 도구 실행 중</string>
-    <string name="mcp_client_name">S Jarvis watch</string>
+    <string name="mcp_client_name">Seed watch</string>
+    <string name="app_name">Seed</string>
     <string name="mcp_title">MCP 도구</string>
     <string name="mcp_menu_sub">연결된 서버 %1$d개 · 도구 %2$d개</string>
     <string name="mcp_empty">연결된 MCP 서버가 없어요</string>

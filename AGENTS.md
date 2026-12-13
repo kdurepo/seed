@@ -199,6 +199,7 @@ done   # add .exe for windows
 | 4.2.3-plain | System prompt STYLE rule (user: no needless words like 가상): speak only the answer (result, number, unit, one reason if it matters); no method/tool/source/pack names, filler or preambles; plain noun labels on screen. |
 | 4.3-text | Text mode switch in the menu (prefs "textMode"): tapping the light opens the input panel, answers are shown without TTS, hint reads 눌러서 입력하기. |
 | 4.3.1-text | Fix: busy state stayed on after an answer when the streamed sentences finished speaking before the request ended (no utterance left to fire onDone); a watchdog ends Speaking once the request is done and TTS is silent. |
+| 4.4-seed | App name Seed (string app_name), new vector logo (seed with the Jarvis light inside a HUD ring, green first leaf, palette colours), IconPreviewTest renders it. Package id unchanged (app.s.wear) so it installs over earlier builds. |
 | 3.1-hud | sci-fi HUD look for the dynamic UI: Jarvis core rings, bezel gauge backdrop, holographic MakeHuman wireframe for Body3D, HUD Card/Button/Text/Divider/Row in the A2UI catalog |
 | 3.0-memory | launch screen is only Jarvis's light + AI settings; every screen generated at run time with A2UI; knowledge nodes as JSON; general tools (sensors, web, maths, memory, nodes, 3D body) |
 | 2.7.2 | reach synergies (whole body follows the wrist), world-frame arm compensation, ECG EMG/wander motion cues, reconstruction front, card swipe hints |
