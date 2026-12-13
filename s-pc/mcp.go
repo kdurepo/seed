@@ -168,7 +168,7 @@ func (h *MCPHub) call(ctx context.Context, fn string, args map[string]any) (M, e
 	s := h.servers[t.server]
 	h.mu.Unlock()
 	if !ok || s == nil {
-		return nil, fmt.Errorf("MCP 도구가 없어요: %s", fn)
+		return nil, fmt.Errorf(T("mcp_no_tool"), fn)
 	}
 	if args == nil {
 		args = map[string]any{}
@@ -206,7 +206,7 @@ func (s *mcpServer) start() error {
 	defer cancel()
 	if s.cfg.URL == "" {
 		if s.cfg.Command == "" {
-			return errors.New("command 또는 url이 필요해요")
+			return errors.New(T("mcp_need_cmd"))
 		}
 		s.cmd = exec.Command(s.cfg.Command, s.cfg.Args...)
 		s.cmd.Env = os.Environ()
@@ -228,7 +228,7 @@ func (s *mcpServer) start() error {
 		s.in = in
 		go s.readLoop(out)
 	}
-	if _, err := s.request(ctx, "initialize", M{"protocolVersion": "2025-06-18", "capabilities": M{}, "clientInfo": M{"name": "s-node", "version": "2.2"}}); err != nil {
+	if _, err := s.request(ctx, "initialize", M{"protocolVersion": "2025-06-18", "capabilities": M{}, "clientInfo": M{"name": "s-node", "version": "2.5"}}); err != nil {
 		return err
 	}
 	s.notify("notifications/initialized")
@@ -347,7 +347,7 @@ func (s *mcpServer) request(ctx context.Context, method string, params M) (json.
 				}
 			}
 			if !found {
-				return nil, errors.New("MCP 응답 없음")
+				return nil, errors.New(T("mcp_no_reply"))
 			}
 		} else if err := json.Unmarshal(data, &resp); err != nil {
 			return nil, err
@@ -364,7 +364,7 @@ func (s *mcpServer) request(ctx context.Context, method string, params M) (json.
 		select {
 		case r, ok := <-ch:
 			if !ok {
-				return nil, errors.New("MCP 서버가 종료됐어요")
+				return nil, errors.New(T("mcp_exited"))
 			}
 			resp = r
 		case <-ctx.Done():
@@ -373,11 +373,11 @@ func (s *mcpServer) request(ctx context.Context, method string, params M) (json.
 			s.mu.Unlock()
 			return nil, ctx.Err()
 		case <-time.After(120 * time.Second):
-			return nil, errors.New("MCP 시간 초과")
+			return nil, errors.New(T("mcp_timeout"))
 		}
 	}
 	if resp.Error != nil {
-		return nil, fmt.Errorf("MCP 오류 %d: %s", resp.Error.Code, resp.Error.Message)
+		return nil, fmt.Errorf(T("mcp_error"), resp.Error.Code, resp.Error.Message)
 	}
 	return resp.Result, nil
 }

@@ -45,6 +45,8 @@ final class PhoneNode {
     private PhoneNode(Context c) {
         ctx = c;
         prefs = c.getSharedPreferences("s_phone_node", 0);
+        app.s.hub.Agent.limitText = c.getString(R.string.limit);
+        app.s.hub.Llm.badUrlText = c.getString(R.string.bad_url);
         String i = prefs.getString("id", "");
         if (i.isEmpty()) { i = "phone-" + UUID.randomUUID().toString().substring(0, 6); prefs.edit().putString("id", i).apply(); }
         id = i;
@@ -180,28 +182,26 @@ final class PhoneNode {
 
     // ---------- the node's own agent ----------
 
-    static final String SYSTEM = "너는 사용자의 스마트폰에서 일하는 작업 노드다. 마스터인 워치(자비스)가 보낸 일을 폰 도구로 처리한다. "
-            + "필요한 도구를 직접 호출하고, 결과가 확인해 준 것만 했다고 말한다. 마지막 답은 한두 문장의 한국어로 결과만 말한다.";
 
     void runTask(JSONObject task, boolean fromWatch) {
         String tid = task.optString("id", "p" + System.currentTimeMillis());
         String text = task.optString("text");
-        if (running != null) { progress(tid, "error", "다른 작업을 하는 중이에요", text); return; }
+        if (running != null) { progress(tid, "error", ctx.getString(R.string.busy_other), text); return; }
         Llm l = llm();
-        if (l == null) { progress(tid, "error", "이 폰에 AI 설정이 없어요. 워치 기기 관리에서 'AI 설정 공유'를 켜 주세요.", text); return; }
+        if (l == null) { progress(tid, "error", ctx.getString(R.string.no_ai), text); return; }
         agentPool.execute(() -> {
             running = Thread.currentThread();
             runningTask = tid;
             changed();
             progress(tid, "start", text, text);
             try {
-                String answer = Agent.run(l::chat, SYSTEM, null, text, new Agent.Tools() {
+                String answer = Agent.run(l::chat, ctx.getString(R.string.node_system), null, text, new Agent.Tools() {
                     public JSONArray specs() throws Exception { return tools.specs(); }
                     public JSONObject run(String name, JSONObject args) throws Exception { return tools.run(name, args); }
                 }, (k, t) -> progress(tid, k, t, text), 8);
-                progress(tid, "done", answer.isEmpty() ? "완료했어요" : answer, text);
+                progress(tid, "done", answer.isEmpty() ? ctx.getString(R.string.done_default) : answer, text);
             } catch (InterruptedException e) {
-                progress(tid, "stopped", "중지했어요", text);
+                progress(tid, "stopped", ctx.getString(R.string.stopped), text);
             } catch (Exception e) {
                 progress(tid, Thread.currentThread().isInterrupted() ? "stopped" : "error", String.valueOf(e.getMessage()), text);
             } finally { running = null; runningTask = null; Thread.interrupted(); changed(); }
@@ -222,7 +222,7 @@ final class PhoneNode {
         // Watch not reachable: the phone can still work on its own channel.
         local(ch, "user", name(), text);
         if (ch.equals("node:" + id)) { try { runTask(new JSONObject().put("text", text), false); } catch (JSONException ignored) {} }
-        else local(ch, "system", "S", "워치(마스터)에 연결되지 않았어요. 워치에서 S 앱을 열고 기기 관리에서 이 폰을 승인해 주세요.");
+        else local(ch, "system", "S", ctx.getString(R.string.no_master));
     }
 
     void setLlm(String base, String model, String key) throws Exception {

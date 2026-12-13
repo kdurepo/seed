@@ -74,7 +74,7 @@ Held-out validation on 60 PTB patients never used in training, against their mea
 The front-back (z) component is still the weakest: lead I carries little of it, so its confidence stays lower in the 3D view.
 
 
-## 2.4 — 자비스 마스터 노드 (워치) + 폰·PC 작업 노드
+## 2.4–2.5 — 자비스 마스터 노드 (워치) + 폰·PC 작업 노드
 
 워치의 기존 화면은 그대로이고, 오른쪽 폰 버튼(또는 설정 → **기기 관리 · 보내기**)이 기기 관리 화면을 엽니다.
 
@@ -88,3 +88,9 @@ The front-back (z) component is still the weakest: lead I carries little of it, 
 Wear OS 메시지는 패키지 이름과 **서명 키가 같아야** 오가요. 워치 APK와 폰 APK를 같은 키스토어로 빌드하세요 (`S_KEYSTORE`, `S_KEYSTORE_PASS` 환경 변수, alias `s`). 예전 디버그 키로 설치한 워치 앱은 한 번 지우고 설치해야 할 수 있어요(지우기 전에 기억 백업).
 
 한계: 워치의 마스터 로직(MasterHub)은 기기에서 아직 검증 전이고, 폰 노드 앱이 백그라운드일 때 알람·링크처럼 화면을 여는 동작은 Android 정책상 "탭해서 실행" 알림으로 바뀌어요. 문자·통화 발신처럼 대신 보내는 동작은 넣지 않았어요.
+
+### 2.5 — 캐릭터 동반자 화면
+
+- 자비스(민트, 별 안테나), PC(라벤더, 헤드셋), 폰(살구색, 새싹), 워치(하늘색) 캐릭터를 SVG로 그렸어요(`s-pc/web/hub/buddy.js`). 표정 7가지: 기본, 기쁨, 말하기, 생각, 듣기, 시무룩, 잠. 듣는 중·일하는 중·연결 없음 같은 상태에 따라 표정이 바뀌어요.
+- 폰·PC 화면은 캐릭터가 말풍선으로 최근 답을 보여 주고, 대화는 말풍선, 마이크는 둥근 오브 버튼이에요. 워치 관리 창도 같은 캐릭터와 선 아이콘을 써요. 이모지 문자는 쓰지 않아요.
+- 화면 문구는 문자열 리소스로 옮겼어요: HTML은 `web/hub/strings.js`, 안드로이드는 `res/values/strings.xml`(워치 허브·폰 노드), PC는 `s-pc/strings.go`. 미리보기용 예시 데이터는 `web/hub/demo.js`에만 있어요. 워치 메인 화면(기존 코드)의 문구는 손대지 않았어요.

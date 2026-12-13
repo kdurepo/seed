@@ -61,7 +61,7 @@ public class HubActivity extends Activity {
 
     void listen() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 1); return; }
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) { js("window.hubVoice(null,'음성 인식을 쓸 수 없어요')"); return; }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) { js("window.hubVoice(null," + JSONObject.quote(getString(R.string.hub_voice_unavailable)) + ")"); return; }
         if (speech != null) speech.destroy();
         speech = SpeechRecognizer.createSpeechRecognizer(this);
         speech.setRecognitionListener(new RecognitionListener() {
@@ -70,7 +70,7 @@ public class HubActivity extends Activity {
             public void onRmsChanged(float f) {}
             public void onBufferReceived(byte[] b) {}
             public void onEndOfSpeech() { js("window.hubListening&&window.hubListening(false)"); }
-            public void onError(int e) { js("window.hubVoice(null," + JSONObject.quote("음성 인식 " + e) + ")"); }
+            public void onError(int e) { js("window.hubVoice(null," + JSONObject.quote(getString(R.string.hub_voice_error, e)) + ")"); }
             public void onResults(Bundle b) {
                 ArrayList<String> a = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                 js("window.hubVoice(" + JSONObject.quote(a == null || a.isEmpty() ? "" : a.get(0)) + ",null)");
@@ -87,7 +87,7 @@ public class HubActivity extends Activity {
     @Override public void onRequestPermissionsResult(int r, String[] p, int[] g) {
         super.onRequestPermissionsResult(r, p, g);
         if (r == 1 && g.length > 0 && g[0] == PackageManager.PERMISSION_GRANTED) listen();
-        else js("window.hubVoice(null,'마이크 권한이 필요해요')");
+        else js("window.hubVoice(null," + JSONObject.quote(getString(R.string.hub_mic_needed)) + ")");
     }
 
     private class Bridge {
@@ -98,16 +98,17 @@ public class HubActivity extends Activity {
         @JavascriptInterface public void shareAi(String id, boolean on) { hub.shareAi(id, on); }
         @JavascriptInterface public void remember(boolean on) { hub.remember(on); }
         @JavascriptInterface public void listen() { runOnUiThread(HubActivity.this::listen); }
-        @JavascriptInterface public void stop(String id) { hub.stop(id); toast("중지 요청을 보냈어요"); }
+        @JavascriptInterface public void stop(String id) { hub.stop(id); toast(getString(R.string.hub_stop_sent)); }
         @JavascriptInterface public void send(String id, String text) {
             work.execute(() -> {
                 try {
                     if (id.equals("jarvis")) {
-                        hub.post("jarvis", "user", "워치", text, null);
-                        String a = hub.ask(text, "워치", null);
-                        hub.post("jarvis", "bot", "자비스", a, null);
+                        String me = getString(R.string.hub_me);
+                        hub.post("jarvis", "user", me, text, null);
+                        String a = hub.ask(text, me, null);
+                        hub.post("jarvis", "bot", getString(R.string.hub_jarvis), a, null);
                         toast(a);
-                    } else { hub.sendTask(id, text, "워치"); toast("보냈어요"); }
+                    } else { hub.sendTask(id, text, getString(R.string.hub_me)); toast(getString(R.string.hub_sent)); }
                 } catch (Exception e) { toast(String.valueOf(e.getMessage())); }
             });
         }
@@ -115,7 +116,7 @@ public class HubActivity extends Activity {
             work.execute(() -> {
                 try {
                     JSONObject r = hub.call(id, tool, new JSONObject(args.isEmpty() ? "{}" : args), 15000);
-                    toast(r.has("error") ? "실패: " + r.optString("error") : r.optString("text", r.has("result") ? String.valueOf(r.opt("result")) : "완료"));
+                    toast(r.has("error") ? getString(R.string.hub_failed, r.optString("error")) : r.optString("text", r.has("result") ? String.valueOf(r.opt("result")) : getString(R.string.hub_done)));
                 } catch (Exception e) { toast(String.valueOf(e.getMessage())); }
             });
         }

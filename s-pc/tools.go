@@ -43,12 +43,12 @@ func codingTools() []M {
 // Tools the watch can call directly for one-tap control (node_tool).
 func directToolsForWatch() []M {
 	return []M{
-		{"name": "system_info", "label": "시스템", "description": "PC 상태"},
-		{"name": "git_status", "label": "Git 상태", "description": "작업 폴더의 git 상태"},
-		{"name": "lock_screen", "label": "화면 잠금", "description": "PC 화면 잠그기"},
-		{"name": "notify", "label": "PC 알림", "description": "PC 앱에 메시지 띄우기", "parameters": M{"type": "object", "properties": M{"text": sp("text")}, "required": []string{"text"}}},
-		{"name": "open_url", "label": "링크 열기", "description": "PC 브라우저로 링크 열기", "parameters": M{"type": "object", "properties": M{"url": sp("URL")}, "required": []string{"url"}}},
-		{"name": "list_dir", "label": "파일 목록", "description": "작업 폴더 파일 목록"},
+		{"name": "system_info", "label": T("tl_system_info"), "description": T("td_system_info")},
+		{"name": "git_status", "label": T("tl_git_status"), "description": T("td_git_status")},
+		{"name": "lock_screen", "label": T("tl_lock_screen"), "description": T("td_lock_screen")},
+		{"name": "notify", "label": T("tl_notify"), "description": T("td_notify"), "parameters": M{"type": "object", "properties": M{"text": sp("text")}, "required": []string{"text"}}},
+		{"name": "open_url", "label": T("tl_open_url"), "description": T("td_open_url"), "parameters": M{"type": "object", "properties": M{"url": sp("URL")}, "required": []string{"url"}}},
+		{"name": "list_dir", "label": T("tl_list_dir"), "description": T("td_list_dir")},
 	}
 }
 
@@ -92,16 +92,16 @@ func (n *Node) runDirect(name string, a map[string]any) (M, error) {
 		if err := c.Run(); err != nil {
 			return nil, err
 		}
-		return M{"text": "PC 화면을 잠갔어요"}, nil
+		return M{"text": T("r_locked")}, nil
 	case "notify":
-		n.local("node:"+n.cfg.ID, "system", "워치", "🔔 "+str(a["text"]))
-		return M{"text": "PC에 알림을 띄웠어요"}, nil
+		n.local("node:"+n.cfg.ID, "system", T("watch"), "🔔 "+str(a["text"]))
+		return M{"text": T("r_notified")}, nil
 	case "open_url":
 		u, err := url.Parse(str(a["url"]))
 		if err != nil || (u.Scheme != "https" && u.Scheme != "http") {
-			return nil, errors.New("http(s) 링크만 열 수 있어요")
+			return nil, errors.New(T("r_http_only"))
 		}
-		return M{"text": "링크를 열었어요"}, openBrowser(u.String())
+		return M{"text": T("r_opened")}, openBrowser(u.String())
 	case "list_dir":
 		return n.listDir(str(a["path"]), intArg(a["depth"], 2))
 	case "read_file":
@@ -114,7 +114,7 @@ func (n *Node) runDirect(name string, a map[string]any) (M, error) {
 			return nil, err
 		}
 		if len(b) > 2<<20 {
-			return nil, errors.New("파일이 너무 커요 (2MB 초과)")
+			return nil, errors.New(T("r_too_big"))
 		}
 		lines := strings.Split(string(b), "\n")
 		from, to := intArg(a["from"], 1), intArg(a["to"], len(lines))
@@ -153,11 +153,11 @@ func (n *Node) runDirect(name string, a map[string]any) (M, error) {
 		}
 		old, nw := str(a["old"]), str(a["new"])
 		if old == "" {
-			return nil, errors.New("old가 비어 있어요")
+			return nil, errors.New(T("r_old_empty"))
 		}
 		c := strings.Count(string(b), old)
 		if c != 1 {
-			return nil, fmt.Errorf("old가 %d번 나와요. 정확히 한 번 나오는 부분을 주세요", c)
+			return nil, fmt.Errorf(T("r_old_count"), c)
 		}
 		if err := os.WriteFile(p, []byte(strings.Replace(string(b), old, nw, 1)), 0o644); err != nil {
 			return nil, err
@@ -168,7 +168,7 @@ func (n *Node) runDirect(name string, a map[string]any) (M, error) {
 	case "run_shell":
 		cmd := strings.TrimSpace(str(a["command"]))
 		if cmd == "" {
-			return nil, errors.New("command가 비어 있어요")
+			return nil, errors.New(T("r_cmd_empty"))
 		}
 		dir, err := n.resolve(str(a["dir"]))
 		if err != nil {
@@ -176,7 +176,7 @@ func (n *Node) runDirect(name string, a map[string]any) (M, error) {
 		}
 		switch n.cfg.Shell {
 		case "deny":
-			return nil, errors.New("이 PC는 명령 실행을 막아 두었어요")
+			return nil, errors.New(T("r_shell_denied"))
 		case "ask":
 			n.mu.Lock()
 			tid := ""
@@ -185,11 +185,11 @@ func (n *Node) runDirect(name string, a map[string]any) (M, error) {
 			}
 			n.mu.Unlock()
 			if tid != "" {
-				n.progress(tid, "ask", "PC에서 명령 실행 승인을 기다려요: "+cmd, "")
+				n.progress(tid, "ask", T("ask_waiting")+cmd, "")
 			}
 			rel, _ := filepath.Rel(n.cfg.Workspace, dir)
-			if !n.approve("작업이 명령 실행을 요청했어요", cmd+"   ("+rel+")") {
-				return nil, errors.New("사용자가 이 명령을 허용하지 않았어요")
+			if !n.approve(T("ask_title"), cmd+"   ("+rel+")") {
+				return nil, errors.New(T("r_not_allowed"))
 			}
 		}
 		ctx := context.Background()
@@ -207,7 +207,7 @@ func (n *Node) runDirect(name string, a map[string]any) (M, error) {
 		}
 		return res, nil
 	}
-	return nil, fmt.Errorf("지원하지 않는 도구: %s", name)
+	return nil, fmt.Errorf(T("r_unsupported"), name)
 }
 
 func intArg(v any, def int) int {
@@ -248,7 +248,7 @@ func (n *Node) resolve(rel string) (string, error) {
 		check = parent
 	}
 	if p != root && !strings.HasPrefix(p, root+string(filepath.Separator)) {
-		return "", errors.New("작업 폴더 밖의 경로는 쓸 수 없어요")
+		return "", errors.New(T("r_outside"))
 	}
 	return p, nil
 }
@@ -291,7 +291,7 @@ func (n *Node) listDir(rel string, depth int) (M, error) {
 		return nil
 	})
 	sort.Strings(out)
-	return M{"path": rel, "entries": out, "text": fmt.Sprintf("%d개 항목", len(out))}, nil
+	return M{"path": rel, "entries": out, "text": fmt.Sprintf(T("r_entries"), len(out))}, nil
 }
 
 func (n *Node) search(pattern, rel string) (M, error) {
@@ -361,7 +361,7 @@ func runCmd(ctx context.Context, dir, command string, timeout time.Duration) (st
 	c.Stdout, c.Stderr = &buf, &buf
 	err := c.Run()
 	if ctx.Err() == context.DeadlineExceeded {
-		err = errors.New("시간 초과")
+		err = errors.New(T("r_timeout"))
 	}
 	return buf.String(), err
 }

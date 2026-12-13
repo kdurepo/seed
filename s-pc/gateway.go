@@ -48,7 +48,7 @@ func pbkdf2SHA256(password, salt []byte, iter, keyLen int) []byte {
 func newSealer(code string) (*sealer, error) {
 	n := normalizeCode(code)
 	if len(n) < 8 {
-		return nil, errors.New("연결 코드가 너무 짧아요")
+		return nil, errors.New(T("code_short"))
 	}
 	key := pbkdf2SHA256([]byte(n), []byte("s-hub-gateway-v1"), 120000, 32)
 	blk, err := aes.NewCipher(key)

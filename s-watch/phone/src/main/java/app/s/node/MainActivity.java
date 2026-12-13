@@ -60,7 +60,7 @@ public class MainActivity extends Activity {
 
     void listen() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 1); return; }
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) { js("window.nodeVoice(null,'음성 인식을 쓸 수 없어요')"); return; }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) { js("window.nodeVoice(null," + JSONObject.quote(getString(R.string.voice_unavailable)) + ")"); return; }
         if (speech != null) speech.destroy();
         speech = SpeechRecognizer.createSpeechRecognizer(this);
         speech.setRecognitionListener(new RecognitionListener() {
@@ -69,7 +69,7 @@ public class MainActivity extends Activity {
             public void onRmsChanged(float f) {}
             public void onBufferReceived(byte[] b) {}
             public void onEndOfSpeech() { js("window.nodeListening&&window.nodeListening(false)"); }
-            public void onError(int e) { js("window.nodeVoice(null," + JSONObject.quote("음성 인식 " + e) + ")"); }
+            public void onError(int e) { js("window.nodeVoice(null," + JSONObject.quote(getString(R.string.voice_error, e)) + ")"); }
             public void onResults(Bundle b) { ArrayList<String> a = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION); js("window.nodeVoice(" + JSONObject.quote(a == null || a.isEmpty() ? "" : a.get(0)) + ",null)"); }
             public void onPartialResults(Bundle b) {}
             public void onEvent(int t, Bundle b) {}
@@ -82,7 +82,7 @@ public class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int r, String[] p, int[] g) {
         super.onRequestPermissionsResult(r, p, g);
-        if (r == 1) { if (g.length > 0 && g[0] == PackageManager.PERMISSION_GRANTED) listen(); else js("window.nodeVoice(null,'마이크 권한이 필요해요')"); }
+        if (r == 1) { if (g.length > 0 && g[0] == PackageManager.PERMISSION_GRANTED) listen(); else js("window.nodeVoice(null," + JSONObject.quote(getString(R.string.mic_needed)) + ")"); }
     }
 
     private class Bridge {

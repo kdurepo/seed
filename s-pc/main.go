@@ -42,11 +42,11 @@ func main() {
 	srv := &http.Server{Addr: addr, Handler: n.routes(token, *port), ReadHeaderTimeout: 10 * time.Second}
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
-		log.Fatalf("포트 %d를 열 수 없어요 (이미 실행 중일 수 있어요): %v", *port, err)
+		log.Fatalf(T("port_busy"), *port, err)
 	}
 	url := "http://" + addr + "/"
-	log.Printf("S 노드 %q (%s) · 작업 폴더 %s", n.cfg.Name, n.cfg.ID, n.cfg.Workspace)
-	log.Printf("화면: %s · 설정 파일: %s", url, *cfgPath)
+	log.Printf(T("log_start"), n.cfg.Name, n.cfg.ID, n.cfg.Workspace)
+	log.Printf(T("log_ui"), url, *cfgPath)
 	if !*noBrowser {
 		go func() { time.Sleep(400 * time.Millisecond); openBrowser(url) }()
 	}
@@ -64,7 +64,8 @@ func (n *Node) routes(token string, port int) http.Handler {
 			return
 		}
 		b, _ := webFS.ReadFile("web/hub/app.html")
-		page := strings.Replace(string(b), "<script>", "<script>window.TOKEN="+jsonString(token)+";</script><script>", 1)
+		page := strings.Replace(string(b), "<head>", `<head><base href="/hub/">`, 1)
+		page = strings.Replace(page, "<script>", "<script>window.TOKEN="+jsonString(token)+";</script><script>", 1)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
 		io.WriteString(w, page)
@@ -120,7 +121,7 @@ func (n *Node) routes(token string, port int) http.Handler {
 			MCPServers *map[string]MCPConfig `json:"mcpServers"`
 		}
 		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&in); err != nil {
-			io.WriteString(w, "형식 오류")
+			io.WriteString(w, T("bad_format"))
 			return
 		}
 		n.mu.Lock()

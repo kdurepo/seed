@@ -4,7 +4,7 @@ android {
  namespace 'app.s.node'
  compileSdk 35
  // Same application id and signing key as the watch app: Wear OS only delivers MessageClient traffic between apps that match.
- defaultConfig { applicationId 'app.s.wear'; minSdk 26; targetSdk 35; versionCode 17; versionName '2.4-phone' }
+ defaultConfig { applicationId 'app.s.wear'; minSdk 26; targetSdk 35; versionCode 18; versionName '2.5-phone' }
  sourceSets { main { assets.srcDirs += ['../../s-pc/web'] } }
  signingConfigs { shared { def ks=System.getenv('S_KEYSTORE'); if(ks){ storeFile file(ks); storePassword System.getenv('S_KEYSTORE_PASS'); keyAlias 's'; keyPassword System.getenv('S_KEYSTORE_PASS') } } }
  buildTypes { debug { if(System.getenv('S_KEYSTORE')) signingConfig signingConfigs.shared } }

@@ -16,6 +16,8 @@ import java.util.concurrent.ConcurrentHashMap;
 /** OpenAI-compatible chat endpoint (base ends with /v1). The same server the watch already uses. */
 public final class Llm {
     public final String base, model, key;
+    /** Shown when a base URL is rejected; apps set it from their string resources. */
+    public static volatile String badUrlText = "The server address must be https://…/v1";
     static final ConcurrentHashMap<Thread, HttpURLConnection> OPEN = new ConcurrentHashMap<>();
 
     public Llm(String base, String model, String key) {
@@ -36,9 +38,9 @@ public final class Llm {
             URI p = new URI(u);
             boolean local = "http".equals(p.getScheme()) && ("localhost".equals(p.getHost()) || "127.0.0.1".equals(p.getHost()));
             if (!("https".equals(p.getScheme()) || local) || p.getHost() == null || p.getUserInfo() != null || p.getQuery() != null || !u.endsWith("/v1"))
-                throw new IOException("HTTPS 주소는 /v1로 끝나야 합니다");
+                throw new IOException(badUrlText);
             return u;
-        } catch (java.net.URISyntaxException e) { throw new IOException("주소 형식 오류"); }
+        } catch (java.net.URISyntaxException e) { throw new IOException(badUrlText); }
     }
 
     public static void cancel(Thread t) {

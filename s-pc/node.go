@@ -199,7 +199,7 @@ func (n *Node) send(path string, body M) error {
 	n.wmu.Lock()
 	defer n.wmu.Unlock()
 	if n.conn == nil || n.seal == nil {
-		return errors.New("폰에 연결되어 있지 않아요")
+		return errors.New(T("link_none"))
 	}
 	if _, ok := body["from"]; !ok && path != pHello {
 		body["from"] = n.cfg.ID
@@ -223,7 +223,7 @@ func (n *Node) linkLoop() {
 		addr, code := n.cfg.Phone, n.cfg.Code
 		n.mu.Unlock()
 		if addr == "" || code == "" {
-			n.setLink("offline", "설정에서 폰 주소와 연결 코드를 넣어 주세요")
+			n.setLink("offline", T("link_need_cfg"))
 			<-n.kick
 			continue
 		}
@@ -241,7 +241,7 @@ func (n *Node) linkLoop() {
 
 func errText(err error) string {
 	if err == nil {
-		return "연결이 끊겼어요"
+		return T("link_closed")
 	}
 	return err.Error()
 }
@@ -260,7 +260,7 @@ func (n *Node) runLink(addr, code string) error {
 	}
 	c, err := net.DialTimeout("tcp", addr, 8*time.Second)
 	if err != nil {
-		return fmt.Errorf("폰(%s)에 연결할 수 없어요. 폰 앱의 PC 연결이 켜져 있고 같은 Wi-Fi인지 확인해 주세요", addr)
+		return fmt.Errorf(T("link_dial"), addr)
 	}
 	n.wmu.Lock()
 	n.conn, n.seal = c, s
@@ -291,13 +291,13 @@ func (n *Node) runLink(addr, code string) error {
 		line, err := r.ReadString('\n')
 		if err != nil {
 			if !gotFrame {
-				return errors.New("폰이 연결을 끊었어요. 연결 코드가 맞는지 확인해 주세요")
+				return errors.New(T("link_dropped"))
 			}
 			return err
 		}
 		plain, err := s.open(line)
 		if err != nil {
-			return errors.New("암호 해독 실패: 연결 코드가 달라요")
+			return errors.New(T("link_bad_code"))
 		}
 		gotFrame = true
 		var f struct {
@@ -318,7 +318,7 @@ func (n *Node) onFrame(path string, raw json.RawMessage) {
 	case "gateway", "pong":
 		if w, _ := body["watch"].(string); w == "offline" {
 			n.mu.Lock()
-			n.linkErr = "폰이 워치를 찾지 못했어요"
+			n.linkErr = T("link_no_watch")
 			n.mu.Unlock()
 			n.changed()
 		}
@@ -407,7 +407,7 @@ func (n *Node) say(ch, text string) {
 		go n.runTask("", text, n.cfg.Name)
 		return
 	}
-	n.local(ch, "system", "S", "워치(마스터)에 연결되지 않았어요. 이 PC 채널에서는 혼자서도 작업할 수 있어요.")
+	n.local(ch, "system", "S", T("no_master"))
 }
 
 func (n *Node) progress(task, kind, text, title string) {

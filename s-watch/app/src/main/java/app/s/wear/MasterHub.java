@@ -50,6 +50,8 @@ final class MasterHub {
     private MasterHub(Context c) {
         ctx = c;
         prefs = c.getSharedPreferences("s_hub", 0);
+        Agent.limitText = c.getString(R.string.hub_limit);
+        app.s.hub.Llm.badUrlText = c.getString(R.string.bad_url);
         try {
             JSONObject saved = new JSONObject(prefs.getString("nodes", "{}"));
             for (Iterator<String> it = saved.keys(); it.hasNext(); ) { String k = it.next(); JSONObject n = saved.getJSONObject(k); n.put("online", false).put("busy", false); nodes.put(k, n); }
@@ -105,7 +107,7 @@ final class MasterHub {
         String r = ref.toLowerCase(Locale.ROOT).trim();
         for (JSONObject x : nodes.values()) if (x.optString("name").toLowerCase(Locale.ROOT).equals(r)) return x;
         for (JSONObject x : nodes.values()) if (x.optString("name").toLowerCase(Locale.ROOT).contains(r) || x.optString("kind").equals(r)
-                || (r.contains("폰") && x.optString("kind").equals("phone")) || ((r.contains("pc") || r.contains("컴퓨터") || r.contains("피씨")) && x.optString("kind").equals("pc"))) return x;
+                || (r.matches(".*(" + ctx.getString(R.string.alias_phone) + ").*") && x.optString("kind").equals("phone")) || (r.matches(".*(" + ctx.getString(R.string.alias_pc) + ").*") && x.optString("kind").equals("pc"))) return x;
         return null;
     }
 
@@ -175,7 +177,7 @@ final class MasterHub {
                     .put("online", true).put("seen", System.currentTimeMillis());
             if (info.has("battery")) n.put("battery", info.optInt("battery"));
         }
-        if (fresh) post("jarvis", "system", "S", n.optString("name") + " 노드가 연결을 요청했어요. 워치의 기기 관리에서 승인해 주세요.", null);
+        if (fresh) post("jarvis", "system", "S", ctx.getString(R.string.hub_node_request, n.optString("name")), null);
         welcome(n);
         changed();
     }
@@ -200,7 +202,7 @@ final class MasterHub {
         JSONObject n;
         synchronized (this) { n = nodes.get(id); if (n == null) return; try { n.put("status", status); } catch (JSONException ignored) {} }
         welcome(n);
-        post("jarvis", "system", "S", n.optString("name") + (status.equals("approved") ? " 노드를 승인했어요." : " 노드를 차단했어요."), null);
+        post("jarvis", "system", "S", ctx.getString(status.equals("approved") ? R.string.hub_node_approved : R.string.hub_node_blocked, n.optString("name")), null);
     }
 
     void forget(String id) { JSONObject n; synchronized (this) { n = nodes.remove(id); } if (n != null) { try { n.put("status", "blocked"); } catch (JSONException ignored) {} welcome(n); } changed(); }
@@ -224,8 +226,8 @@ final class MasterHub {
 
     String sendTask(String ref, String text, String from) throws Exception {
         JSONObject n = node(ref);
-        if (n == null) throw new IllegalArgumentException("노드를 찾을 수 없어요: " + ref);
-        if (!"approved".equals(n.optString("status"))) throw new SecurityException(n.optString("name") + " 노드는 아직 승인되지 않았어요");
+        if (n == null) throw new IllegalArgumentException(ctx.getString(R.string.hub_no_node, ref));
+        if (!"approved".equals(n.optString("status"))) throw new SecurityException(ctx.getString(R.string.hub_not_approved, n.optString("name")));
         String id = "t" + Long.toString(System.currentTimeMillis(), 36) + Integer.toString(new Random().nextInt(1296), 36);
         JSONObject t = new JSONObject().put("id", id).put("node", n.getString("id")).put("nodeName", n.optString("name")).put("text", Hub.clip(text, 4000))
                 .put("from", from).put("state", "running").put("steps", new JSONArray()).put("ts", System.currentTimeMillis());
@@ -243,8 +245,8 @@ final class MasterHub {
 
     JSONObject call(String ref, String tool, JSONObject args, long timeoutMs) throws Exception {
         JSONObject n = node(ref);
-        if (n == null) throw new IllegalArgumentException("노드를 찾을 수 없어요: " + ref);
-        if (!"approved".equals(n.optString("status"))) throw new SecurityException("승인되지 않은 노드");
+        if (n == null) throw new IllegalArgumentException(ctx.getString(R.string.hub_no_node, ref));
+        if (!"approved".equals(n.optString("status"))) throw new SecurityException(ctx.getString(R.string.hub_not_approved, n.optString("name")));
         String id = UUID.randomUUID().toString();
         CompletableFuture<JSONObject> f = new CompletableFuture<>();
         calls.put(id, f);
@@ -254,7 +256,7 @@ final class MasterHub {
             r.remove("from"); r.remove("id"); r.remove("to");
             return r;
         } catch (TimeoutException e) {
-            throw new java.io.IOException(n.optString("name") + " 응답 없음");
+            throw new java.io.IOException(ctx.getString(R.string.hub_no_reply, n.optString("name")));
         } finally { calls.remove(id); }
     }
 
@@ -288,18 +290,12 @@ final class MasterHub {
 
     // ---------- Jarvis (master agent) ----------
 
-    static final String SYSTEM = "너는 S 워치에 사는 개인 비서 자비스다. 워치가 마스터 노드이고 폰과 PC는 작업 노드다. "
-            + "사용자의 요청을 직접 답하거나, 알맞은 노드에 작업을 보내거나(send_task), 노드의 도구로 기기를 바로 제어한다(node_tool). "
-            + "PC 노드는 코딩 에이전트처럼 작업 폴더에서 파일을 읽고 고치고 명령을 실행할 수 있으니 코딩, 빌드, 파일 작업은 PC에 send_task로 맡긴다. "
-            + "폰 노드는 알람, 타이머, 손전등, 음악, 링크 열기 같은 폰 제어를 한다. 짧은 기기 제어는 node_tool을 쓴다. "
-            + "노드 이름이나 도구 이름을 모르면 list_nodes를 먼저 부른다. 도구 결과가 확인해 준 것만 했다고 말한다. "
-            + "답은 마크다운 없이 자연스러운 한국어 한두세 문장으로 한다.";
 
     JSONArray masterTools() throws JSONException {
         JSONArray a = new JSONArray();
         a.put(Hub.fn("list_nodes", "List registered worker nodes (phone, PC) with status, battery, busy flag, workspace, MCP servers and their direct-control tools.", new JSONObject()));
         a.put(Hub.fn("send_task", "Send a natural-language task to a node. The node runs its own agent (PC: coding agent in its workspace with files, shell and MCP; phone: phone controls). Set wait=true to wait up to 90 s for the result.",
-                new JSONObject().put("node", Hub.str("node id or name, e.g. 'PC' or '폰'")).put("task", Hub.str("what the node should do")).put("wait", new JSONObject().put("type", "boolean")), "node", "task"));
+                new JSONObject().put("node", Hub.str("node id or name")).put("task", Hub.str("what the node should do")).put("wait", new JSONObject().put("type", "boolean")), "node", "task"));
         a.put(Hub.fn("node_tool", "Call one direct-control tool on a node, e.g. phone flashlight or alarm. Use list_nodes to see tool names and parameters.",
                 new JSONObject().put("node", Hub.str("node id or name")).put("tool", Hub.str("tool name")).put("arguments", new JSONObject().put("type", "object")), "node", "tool"));
         a.put(Hub.fn("task_status", "Get the status, steps and result of a task (latest task of a node when task is omitted).", new JSONObject().put("task", Hub.str("task id")).put("node", Hub.str("node id or name"))));
@@ -358,18 +354,18 @@ final class MasterHub {
         }
         post("jarvis", "user", who, text, null);
         work.execute(() -> {
-            try { post("jarvis", "bot", "자비스", ask(text, who, null), null); }
-            catch (Exception e) { post("jarvis", "system", "S", "자비스 오류: " + e.getMessage(), null); }
+            try { post("jarvis", "bot", ctx.getString(R.string.hub_jarvis), ask(text, who, null), null); }
+            catch (Exception e) { post("jarvis", "system", "S", ctx.getString(R.string.hub_jarvis_error, String.valueOf(e.getMessage())), null); }
         });
     }
 
     /** Master agent turn. Blocking; call from a worker thread. */
     String ask(String text, String from, Agent.Progress p) throws Exception {
         Llm l = llm;
-        if (l == null || !l.ready()) throw new IllegalStateException("워치에서 LLM 연결을 먼저 설정해 주세요");
+        if (l == null || !l.ready()) throw new IllegalStateException(ctx.getString(R.string.hub_need_llm));
         JSONArray hist = new JSONArray();
         synchronized (jarvisHistory) { for (int i = Math.max(0, jarvisHistory.length() - 12); i < jarvisHistory.length(); i++) hist.put(jarvisHistory.get(i)); }
-        String answer = Agent.run(l::chat, SYSTEM, hist, text, new Agent.Tools() {
+        String answer = Agent.run(l::chat, ctx.getString(R.string.jarvis_system), hist, text, new Agent.Tools() {
             public JSONArray specs() throws Exception { return masterTools(); }
             public JSONObject run(String name, JSONObject args) throws Exception { return runTool(name, args, from); }
         }, p, 6);

@@ -8,6 +8,9 @@ import org.json.JSONObject;
  * It plans, calls tools, reads results and repeats until the model answers in plain text or the round budget ends.
  */
 public final class Agent {
+    /** Answer when the round budget runs out; apps set it from their string resources. */
+    public static volatile String limitText = "Step limit reached.";
+
     public interface Tools {
         JSONArray specs() throws Exception;
         JSONObject run(String name, JSONObject args) throws Exception;
@@ -44,6 +47,6 @@ public final class Agent {
                 messages.put(new JSONObject().put("role", "tool").put("tool_call_id", call.optString("id", name + i)).put("content", Hub.clip(result.toString(), 12000)));
             }
         }
-        return "작업 단계 한도에 도달했어요.";
+        return limitText;
     }
 }

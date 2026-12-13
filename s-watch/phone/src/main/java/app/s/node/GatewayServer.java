@@ -59,7 +59,7 @@ final class GatewayServer {
             Thread t = new Thread(this::accept, "s-gateway");
             t.setDaemon(true);
             t.start();
-        } catch (Exception e) { node.local("jarvis", "system", "S", "PC 연결 문을 열 수 없어요: " + e.getMessage()); }
+        } catch (Exception e) { node.local("jarvis", "system", "S", node.ctx.getString(R.string.gw_open_failed, String.valueOf(e.getMessage()))); }
         node.changed();
     }
 
