@@ -1,0 +1,3 @@
+body_mh.bin is derived from the MakeHuman hm08 base mesh (makehumancommunity/makehuman, data/3dobjs/base.obj),
+released under CC0 1.0 in September 2020 by Data Collection AB, Joel Palmius and Jonas Hauquier.
+Converted with tools/mh_body.py (decimated to 9000 triangles, retargeted onto BodyModel.REST, two-bone skin weights).
