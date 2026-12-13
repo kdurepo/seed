@@ -1,0 +1,28 @@
+{
+  "version": 8,
+  "name": "jarvis-satellite-3d",
+  "sources": {
+    "sat": {
+      "type": "raster",
+      "tiles": ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],
+      "tileSize": 256,
+      "maxzoom": 19,
+      "attribution": "Esri, Maxar, Earthstar Geographics"
+    },
+    "omt": { "type": "vector", "url": "https://tiles.openfreemap.org/planet" }
+  },
+  "light": { "anchor": "viewport", "color": "#ffffff", "intensity": 0.35, "position": [1.2, 210, 40] },
+  "layers": [
+    { "id": "bg", "type": "background", "paint": { "background-color": "#070B14" } },
+    { "id": "sat", "type": "raster", "source": "sat", "paint": { "raster-saturation": -0.15, "raster-brightness-max": 0.9 } },
+    {
+      "id": "buildings-3d", "type": "fill-extrusion", "source": "omt", "source-layer": "building", "minzoom": 14,
+      "paint": {
+        "fill-extrusion-color": "#5EE6FF",
+        "fill-extrusion-opacity": 0.42,
+        "fill-extrusion-height": ["coalesce", ["get", "render_height"], 8],
+        "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0]
+      }
+    }
+  ]
+}

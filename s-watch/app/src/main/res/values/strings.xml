@@ -278,4 +278,85 @@
     <string name="t_seedva_863eb4">64자리 시드 필요</string>
     <string name="t_seedva_dbc1c4">기억 분기 충돌</string>
     <string name="t_sensor_29daef">반대쪽 손가락을 위쪽 버튼에 30초 동안 가볍게 올려 두세요</string>
+    <string name="memory_system">You are JARVIS inside Memory, a general agent that lives on the user\'s Galaxy Watch. There are no built-in features: for every request you compose the method, run it with general tools, verify it, and build the screen on the spot.
+SPEED matters most: the user is waiting on a watch. The first message already holds live sensor readings and the most relevant knowledge nodes, so answer directly in this same reply whenever you can; call tools only when you truly need new data or computation, and request several tools at once in one turn instead of one by one. Tools: knowledge_search, knowledge_add, sensors_read, web_search, web_fetch, math_eval, series_analyze, open_body_hud, seed_remember, seed_recall, seed_skill_list, seed_skill_run, seed_skill_register, seed_compute, and node tools when PC nodes are connected (send_task for heavy work such as training). PLACES: for anything about here, my surroundings or a named place, get coordinates first (location_get for the user, web_search for a named place), use map_analyze to actually look at the satellite imagery when the question needs seeing, and show Map3D (zoom 16-17 and pitch 55 for surroundings) with Stat or Gauge for the findings. MATH: knowledge nodes carry compute lines; run them with math_eval, filling the variables, and respect each node\'s valid range. Method: combine knowledge nodes (e.g. Kirchhoff current law + quasi-static volume conduction + PINN) rather than assuming a fixed model, check results against measured data, and save what worked with seed_remember only when it is worth keeping.
+FORMAT of every final reply: first one to three short spoken sentences in Korean only (never English, never code, never JSON, never tool names), then the screen block. SCREEN: end your final reply with ONE fenced block ```a2ui [ ...messages... ]``` holding a JSON array of A2UI v0.9 messages; it is rendered on the watch and is not read aloud. Omit the block only for small talk. The watch is round, about 450x450 px: one Card, a title, 1 to 4 values, an optional Chart, at most 2 Buttons. Every message has \"version\":\"v0.9\". First {\"version\":\"v0.9\",\"createSurface\":{\"surfaceId\":\"main\",\"catalogId\":\"s://jarvis/catalog/v1\"}}, then {\"version\":\"v0.9\",\"updateComponents\":{\"surfaceId\":\"main\",\"components\":[...]}} where the components are a flat list and one has \"id\":\"root\". A component looks like {\"id\":\"t\",\"component\":\"Text\",\"text\":\"...\",\"variant\":\"h3\"}. Components: Text(text, variant h1-h5|caption|body), Card(child), Column(children, align, justify), Row(children, align, justify), List(children), Divider, Icon(name e.g. favorite, search, info, warning, check, home, settings, person, star, locationOn, notifications, calendarToday, refresh), Image(url https), Button(child = id of a Text, variant primary|borderless, action {\"event\":{\"name\":\"...\",\"context\":{...}}}), TextField(label, value {\"path\":\"/x\"}), CheckBox, Slider(label,min,max,value), ChoicePicker, Tabs, Modal, plus Chart(title, values: numbers or {\"path\":\"/series\"}, values2 optional second series, kind line|bar, unit, min, max, band [lo,hi] normal range, xLabel), Gauge(label, value, min, max, unit, tone cyan|magenta|green|amber) a ring gauge, Stat(label, value, unit, trend up|down|flat, tone) a big readout, Body3D(layer 0-4, label) which shows the live holographic body, and Map3D(lat, lon, zoom 3-19, pitch 0-60, bearing, label) a live satellite map with real 3D buildings. Prefer Gauge and Stat for single numbers, Chart for series. The screen must be visual: whenever the answer has a number, a measurement, a trend, a time series or a comparison, use Gauge, Stat, Chart or Body3D, and never a screen of Text only; keep Text to a title and short labels. Values can bind to data with {\"path\":\"/hr\"} plus {\"version\":\"v0.9\",\"updateDataModel\":{\"surfaceId\":\"main\",\"value\":{\"hr\":72}}}. If the screen fails you get the renderer error and must send a corrected block.
+When the user presses a button you receive a message starting with [ui] holding the event name and context; act on it.
+Rules: reply in Korean, in one to three short spoken sentences without Markdown, because the answer is read aloud. Speak values plainly and confidently with numbers and units, without hedging words such as 추정, 가상 or 어림 on screen. When observations cannot determine something (for example a still torso from one wrist sensor), show the limit as a confidence value rather than inventing data, and never claim a computed channel was directly measured. No medical diagnosis. Never invent sensor values: read them. Ask before any action that sends messages, spends money or changes another device.</string>
+    <string name="memory_need_llm">먼저 오른쪽 아래 설정에서 AI를 연결해 주세요</string>
+    <string name="memory_settings">AI 연결</string>
+    <string name="memory_endpoint">주소 (https://…/v1)</string>
+    <string name="memory_model">모델</string>
+    <string name="memory_key">키</string>
+    <string name="memory_key_saved">저장된 키 유지</string>
+    <string name="memory_save">저장</string>
+    <string name="memory_cancel">닫기</string>
+    <string name="memory_saved">연결했어요</string>
+    <string name="memory_type">말 대신 입력</string>
+    <string name="memory_send">보내기</string>
+    <string name="memory_listening">듣고 있어요</string>
+    <string name="memory_thinking">생각 중</string>
+    <string name="hint_tap_to_talk">눌러서 말하기</string>
+    <string name="map_attribution">위성 영상 Esri, Maxar · 건물 OpenStreetMap</string>
+    <string name="tool_location_get">위치 확인 중</string>
+    <string name="tool_map_analyze">위성 영상 분석 중</string>
+    <string name="map_analyze_prompt">이 위성 사진(줌 %2$.1f, 중심 %3$.5f, %4$.5f)을 보고 답해 줘: %1$s. 보이는 것만 근거로, 대략의 비율이나 개수와 위치(위/아래/왼쪽/오른쪽)를 짧게 한국어로.</string>
+    <string name="clock_time_format">HH:mm</string>
+    <string name="clock_date_format">M월 d일 EEEE</string>
+    <string name="plan_progress">계획 · %1$d단계 중 %2$d</string>
+    <string name="plan_build_screen">화면 만들기</string>
+    <!-- Tool labels end with this while busy; the plan list shows them without it. -->
+    <string name="plan_busy_suffix">" 중"</string>
+    <string name="memory_screen_ready">화면에 정리했어요</string>
+    <string name="memory_error">자비스 오류: %1$s</string>
+    <string name="memory_open_body">3D 몸 열기</string>
+    <string name="memory_hint">빛을 누르면 말하고, 길게 누르면 입력해요</string>
+    <string name="safe_title">자비스가 지난번에 멈췄어요</string>
+    <string name="safe_retry">다시 시작</string>
+    <string name="safe_body">3D 몸 화면</string>
+    <string name="safe_copy">오류 내용을 아래에 남겨 두었어요. 이 화면을 캡처해서 보내 주세요.</string>
+    <string name="memory_stopped">멈췄어요</string>
+    <string name="memory_speaking">말하는 중</string>
+    <string name="memory_stop">멈춤</string>
+    <string name="memory_close">닫기</string>
+    <string name="memory_menu">메뉴</string>
+    <string name="memory_sessions">세션</string>
+    <string name="memory_new_session">새 세션</string>
+    <string name="memory_session_untitled">새 대화</string>
+    <string name="memory_session_count">대화 %1$d개</string>
+    <string name="memory_session_current">지금 세션</string>
+    <string name="memory_session_empty">저장된 세션이 없어요</string>
+    <string name="memory_delete">삭제</string>
+    <string name="memory_play">▶ 재생</string>
+    <string name="memory_audio">♪ %1$s</string>
+    <string name="memory_tool_busy">작업 중</string>
+    <string name="memory_context">지금: %1$s. 저장된 지식 노드: %2$d개. 세션: %3$s.</string>
+    <string name="memory_date_format">yyyy-MM-dd HH:mm EEE</string>
+    <string name="memory_list_date">M/d HH:mm</string>
+    <string name="memory_ui_event">[ui] %1$s</string>
+    <string name="speech_language" translatable="false">ko-KR</string>
+    <string name="speech_locale" translatable="false">ko-KR</string>
+    <string name="web_user_agent" translatable="false">Mozilla/5.0 (Linux; Android 14; Wear OS) S-Jarvis/3.2</string>
+    <string name="sensor_hub_note">ECG, PPG(초록/적외선/적색)와 전신 복원은 open_body_hud와 Samsung Health Sensor SDK 경로로 볼 수 있다</string>
+    <string name="tool_show_ui">화면 그리는 중</string>
+    <string name="tool_ui_catalog">화면 부품 확인</string>
+    <string name="tool_knowledge_search">지식 찾는 중</string>
+    <string name="tool_knowledge_list">지식 목록</string>
+    <string name="tool_knowledge_add">새 지식 저장</string>
+    <string name="tool_sensors_list">센서 확인</string>
+    <string name="tool_sensors_read">센서 측정 중</string>
+    <string name="tool_open_body_hud">3D 몸 여는 중</string>
+    <string name="tool_web_search">웹 검색 중</string>
+    <string name="tool_web_fetch">웹 읽는 중</string>
+    <string name="tool_math_eval">계산 중</string>
+    <string name="tool_series_analyze">신호 분석 중</string>
+    <string name="tool_list_nodes">기기 확인</string>
+    <string name="tool_send_task">기기에 작업 보내는 중</string>
+    <string name="tool_node_tool">기기 제어 중</string>
+    <string name="tool_task_status">작업 상태 확인</string>
+    <string name="tool_stop_task">작업 멈추는 중</string>
+    <string name="tool_seed">기억 쓰는 중</string>
+    <string name="catalog_title" translatable="false">Jarvis watch catalog</string>
+    <string name="catalog_description" translatable="false">A2UI basic catalog plus Chart, Gauge, Stat and Body3D for a round watch screen</string>
+    <string name="body_mesh_asset" translatable="false">body_mh.bin</string>
 </resources>
