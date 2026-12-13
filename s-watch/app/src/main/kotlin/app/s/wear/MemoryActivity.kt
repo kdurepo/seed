@@ -326,7 +326,7 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
     /** One stop for everything: listening, the running request and speech. */
     internal fun stopAll(quiet: Boolean = false) {
         recognizer?.cancel()
-        askThread?.let { app.s.hub.Llm.cancel(it) }
+        askThread?.let { app.s.hub.Llm.cancel(it); app.s.wear.memory.SdkChat.cancel(it) }
         askThread = null
         spoken = 0; answerSpokenPrefix = ""
         tts?.stop()
@@ -383,14 +383,14 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
             val surfaces by processor.activeSurfaces.collectAsState()
             Box(Modifier.fillMaxSize().background(Hud.Navy)) {
                 HudBackdrop(mood == Mood.Thinking || mood == Mood.Listening, Modifier.fillMaxSize())
-                if (surfaces.isEmpty()) {
+                if (surfaces.isEmpty() && answer.isEmpty()) {
                     Light(mood, Modifier.align(Alignment.Center).padding(bottom = 14.dp).size(150.dp))
                     Status(Modifier.align(Alignment.TopCenter).padding(top = 40.dp, start = 44.dp, end = 44.dp))
                     if (mood == Mood.Idle) HudRoundButton(Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp), Glyph.Gear) { showMenu = true }
                     else HudRoundButton(Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp), Glyph.Stop, Hud.Magenta) { stopAll() }
                 } else {
                     Column(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, top = 18.dp),
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 28.dp, end = 28.dp, top = 18.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
@@ -416,12 +416,10 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
         }
     }
 
-    /** Jarvis speech in a HUD pill, like the v2.7 body-scan bubble. */
+    /** Jarvis speech: plain centred text, already cleaned of any markup. */
     @Composable
     private fun Bubble(text: String, modifier: Modifier) {
-        Text(text, color = Hud.Text, fontSize = 13.sp, textAlign = TextAlign.Center, lineHeight = 17.sp,
-            modifier = modifier.clip(RoundedCornerShape(18.dp)).background(Hud.Navy.copy(alpha = .85f))
-                .border(1.5.dp, Hud.Cyan.copy(alpha = .8f), RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 8.dp))
+        Text(text, color = Hud.Text, fontSize = 14.sp, textAlign = TextAlign.Center, lineHeight = 19.sp, modifier = modifier.padding(horizontal = 6.dp, vertical = 4.dp))
     }
 
     enum class Glyph { Gear, Stop, Close, Plus, Trash }

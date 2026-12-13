@@ -166,6 +166,14 @@ public final class Jarvis {
     private volatile boolean toolCacheNodes;
 
     /** Compact tool list: the screen is part of the reply, so no show_ui round trip; node tools only when a node is approved. */
+    /** Names of the tools offered to the model, plus the ones run() handles directly. */
+    java.util.Set<String> toolNames() {
+        java.util.Set<String> n = new java.util.HashSet<>(java.util.Arrays.asList("web_search", "web_fetch", "knowledge_search", "knowledge_add",
+                "knowledge_list", "sensors_list", "sensors_read", "math_eval", "series_analyze", "open_body_hud", "show_ui", "ui_catalog"));
+        try { JSONArray t = tools(); for (int i = 0; i < t.length(); i++) n.add(t.getJSONObject(i).getJSONObject("function").getString("name")); } catch (Exception ignored) {}
+        return n;
+    }
+
     JSONArray tools() throws Exception {
         boolean nodes = hub.hasNodes();
         JSONArray cached = toolCache;
@@ -254,12 +262,14 @@ public final class Jarvis {
     public static String speakable(String raw) {
         if (raw == null) return "";
         int cut = raw.length();
-        for (String mark : new String[]{"```", "[{", "{\"", "[\n", "{\n"}) { int i = raw.indexOf(mark); if (i >= 0 && i < cut) cut = i; }
+        for (String mark : new String[]{"```", "[{", "{\"", "[\n", "{\n", "<tool", "<function", "<|", "<invoke", "<arg"}) { int i = raw.indexOf(mark); if (i >= 0 && i < cut) cut = i; }
         return clean(raw.substring(0, cut));
     }
 
+    /** Last line of defence for screen and speech: no tags, no JSON, no markdown. */
     static String clean(String t) {
-        return t.replaceAll("[*#`_>|]", "").replaceAll("\\s+", " ").trim();
+        return t.replaceAll("[*#`]", "").replaceAll("<[^>]{0,200}>", " ").replaceAll("[<>|{}\\[\\]]", " ")
+                .replaceAll("\\s+", " ").replaceAll(" ([.,!?])", "$1").trim();
     }
 
     /** Reads A2UI messages from a block: an array, one object, {"messages":[...]}, or one object per line. */
@@ -348,6 +358,72 @@ public final class Jarvis {
         return d == Math.rint(d) && Math.abs(d) < 1e15 ? String.valueOf((long) d) : String.valueOf(Math.round(d * 100) / 100.0);
     }
 
+    static final java.util.regex.Pattern TC_TAGGED = java.util.regex.Pattern.compile(
+            "<tool_?call:start\\s+name=\"([^\"]+)\"\\s*>([\\s\\S]*?)(?:<tool_?call:end>|$)");
+    static final java.util.regex.Pattern TC_ARG = java.util.regex.Pattern.compile(
+            "<tool_?arg:start\\s+name=\"([^\"]+)\"([^>]*)>\\s*(?:<tool_?arg:value>)?([\\s\\S]*?)<tool_?arg:end>");
+    static final java.util.regex.Pattern TC_JSON_TAG = java.util.regex.Pattern.compile(
+            "<(?:tool_call|function_call|tool)>\\s*([\\s\\S]*?)\\s*</(?:tool_call|function_call|tool)>");
+    static final java.util.regex.Pattern TC_FUNCTION = java.util.regex.Pattern.compile(
+            "<function=([A-Za-z0-9_.-]+)>\\s*([\\s\\S]*?)\\s*</function>");
+
+    /**
+     * Some models (or servers without native tool support) write tool calls as text. Reads the common shapes:
+     * {@code <tool_call:start name="x"><tool_arg:start name="k"><tool_arg:value>v<tool_arg:end><tool_call:end>},
+     * {@code <tool_call>{"name":..,"arguments":{..}}</tool_call>}, {@code <function=x>{..}</function>}, and a bare
+     * {"name": known tool, "arguments": {..}} object. Returns OpenAI-shaped tool_calls, or null.
+     */
+    public static JSONArray textToolCalls(String text, java.util.Set<String> known) {
+        if (text == null || text.isEmpty()) return null;
+        JSONArray out = new JSONArray();
+        try {
+            java.util.regex.Matcher m = TC_TAGGED.matcher(text);
+            while (m.find()) {
+                JSONObject args = new JSONObject();
+                java.util.regex.Matcher a = TC_ARG.matcher(m.group(2));
+                while (a.find()) {
+                    String v = a.group(3).trim();
+                    Object val = v;
+                    if (!a.group(2).contains("string=\"true\"")) { try { val = new JSONObject("{\"v\":" + v + "}").get("v"); } catch (Exception ignored) {} }
+                    else if (v.length() > 1 && v.startsWith("\"") && v.endsWith("\"") && v.indexOf('"', 1) == v.length() - 1) val = v.substring(1, v.length() - 1);
+                    args.put(a.group(1), val);
+                }
+                out.put(call(out.length(), m.group(1), args));
+            }
+            m = TC_JSON_TAG.matcher(text);
+            while (m.find()) { JSONObject c = jsonCall(m.group(1), out.length(), null); if (c != null) out.put(c); }
+            m = TC_FUNCTION.matcher(text);
+            while (m.find()) {
+                JSONObject args; try { args = new JSONObject(m.group(2).isEmpty() ? "{}" : m.group(2)); } catch (Exception e) { args = new JSONObject(); }
+                out.put(call(out.length(), m.group(1), args));
+            }
+            if (out.length() == 0) {
+                String t = text.trim();
+                java.util.regex.Matcher f = FENCE.matcher(t);
+                if (f.find()) t = f.group(1).trim();
+                if (t.startsWith("{")) { JSONObject c = jsonCall(t, 0, known); if (c != null) out.put(c); }
+            }
+        } catch (Exception ignored) {}
+        return out.length() == 0 ? null : out;
+    }
+
+    private static JSONObject call(int i, String name, JSONObject args) throws org.json.JSONException {
+        return new JSONObject().put("id", "text_call_" + i).put("type", "function")
+                .put("function", new JSONObject().put("name", name.trim()).put("arguments", args.toString()));
+    }
+
+    private static JSONObject jsonCall(String body, int i, java.util.Set<String> known) {
+        try {
+            JSONObject o = new JSONObject(body.trim());
+            if (o.optJSONObject("function") != null) o = o.getJSONObject("function");
+            String name = o.optString("name", o.optString("tool", o.optString("tool_name", "")));
+            if (name.isEmpty() || (known != null && !known.contains(name))) return null;
+            Object a = o.has("arguments") ? o.get("arguments") : o.has("parameters") ? o.get("parameters") : o.opt("args");
+            JSONObject args = a instanceof JSONObject ? (JSONObject) a : a instanceof String ? new JSONObject((String) a) : new JSONObject();
+            return call(i, name, args);
+        } catch (Exception e) { return null; }
+    }
+
     /** Splits a model reply into the spoken part and the A2UI messages, wherever the model put them. */
     public static Reply parse(String text) {
         if (text == null) return new Reply("", null);
@@ -397,13 +473,18 @@ public final class Jarvis {
             for (int round = 0; round < MAX_ROUNDS && answer == null; round++) {
                 if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
                 final StringBuilder live = new StringBuilder();
-                JSONObject reply = l.chatStream(messages, round == MAX_ROUNDS - 1 ? null : specs, MAX_TOKENS, piece -> {
+                JSONObject reply = app.s.wear.memory.SdkChat.chat(l, messages, round == MAX_ROUNDS - 1 ? null : specs, MAX_TOKENS, piece -> {
                     live.append(piece);
                     if (p != null) p.step("say", speakable(live.toString()));
                 });
                 JSONArray calls = reply.optJSONArray("tool_calls");
                 String content = reply.optString("content", "");
                 if (content.equals("null")) content = "";
+                boolean textCalls = false;
+                if (calls == null || calls.length() == 0) {
+                    JSONArray tc = textToolCalls(content, toolNames());
+                    if (tc != null) { calls = tc; textCalls = true; }
+                }
                 if (calls == null || calls.length() == 0) {
                     Reply r = parse(content);
                     Screen s = screen;
@@ -421,7 +502,8 @@ public final class Jarvis {
                     answer = r.say;
                     break;
                 }
-                messages.put(reply);
+                if (textCalls) messages.put(new JSONObject().put("role", "assistant").put("content", content));
+                else messages.put(reply);
                 java.util.List<java.util.concurrent.Future<JSONObject>> futures = new java.util.ArrayList<>();
                 int n = calls.length(); // every call needs a tool result, or the next request is rejected
                 for (int i = 0; i < n; i++) {
@@ -436,13 +518,21 @@ public final class Jarvis {
                         catch (Exception e) { return new JSONObject().put("error", String.valueOf(e.getMessage())); }
                     }));
                 }
+                StringBuilder textResults = new StringBuilder();
                 for (int i = 0; i < n; i++) {
                     JSONObject result;
                     try { result = futures.get(i).get(TOOL_TIMEOUT_S, java.util.concurrent.TimeUnit.SECONDS); }
                     catch (java.util.concurrent.TimeoutException e) { futures.get(i).cancel(true); result = new JSONObject().put("error", "timeout"); }
                     JSONObject call = calls.getJSONObject(i);
+                    if (textCalls) {
+                        textResults.append("Result of ").append(call.getJSONObject("function").getString("name")).append(": ")
+                                .append(Hub.clip(result.toString(), 6000)).append('\n');
+                        continue;
+                    }
                     messages.put(new JSONObject().put("role", "tool").put("tool_call_id", call.optString("id", "call" + i)).put("content", Hub.clip(result.toString(), 6000)));
                 }
+                if (textCalls) messages.put(new JSONObject().put("role", "user").put("content",
+                        textResults + "Now give the final reply in the required format: Korean spoken sentences, then the a2ui block. Do not write tool calls as text."));
             }
         } finally { pool.shutdownNow(); }
         if (answer == null) answer = Agent.limitText;

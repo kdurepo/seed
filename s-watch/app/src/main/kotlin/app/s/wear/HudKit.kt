@@ -60,35 +60,14 @@ internal object HudDraw {
     }
 
     /** Full-screen HUD backdrop: deep navy, grid, range rings, bezel ticks and two glowing arcs. */
+    /** Calm background: a soft gradient and one thin ring; a short arc travels round it only while busy. */
     fun DrawScope.backdrop(sweep: Float, busy: Boolean) {
         val c = center; val r = size.minDimension / 2
         drawRect(Brush.radialGradient(listOf(Hud.BgCenter, Hud.Navy, Hud.BgEdge), c, r * 1.05f))
-        val step = 18.dp.toPx()
-        var x = c.x % step
-        while (x < size.width) { drawLine(Hud.Cyan.copy(alpha = .06f), Offset(x, 0f), Offset(x, size.height), 1f); x += step }
-        var y = c.y % step
-        while (y < size.height) { drawLine(Hud.Cyan.copy(alpha = .06f), Offset(0f, y), Offset(size.width, y), 1f); y += step }
-        for (k in 1..3) drawCircle(Hud.Cyan.copy(alpha = .05f + .02f * k), r * (.28f + .2f * k), c, style = Stroke(1f))
-        // bezel ticks
-        for (i in 0 until 120) {
-            val a = Math.toRadians(i * 3.0)
-            val long = i % 10 == 0
-            val r0 = r * (if (long) .90f else .935f); val r1 = r * .965f
-            drawLine(Hud.Cyan.copy(alpha = if (long) .55f else .18f), Offset(c.x + r0 * cos(a).toFloat(), c.y + r0 * sin(a).toFloat()), Offset(c.x + r1 * cos(a).toFloat(), c.y + r1 * sin(a).toFloat()), if (long) 2f else 1f)
-        }
-        val arcR = r * .875f
-        val tl = Offset(c.x - arcR, c.y - arcR); val sz = Size(arcR * 2, arcR * 2)
-        val sw = 5.dp.toPx()
-        drawArc(Hud.Cyan.copy(alpha = .12f), 150f, 240f, false, tl, sz, style = Stroke(sw))
-        drawArc(Hud.Cyan.copy(alpha = .25f), 160f, 115f, false, tl, sz, style = Stroke(sw * 2.4f, cap = StrokeCap.Round))
-        drawArc(Hud.Cyan, 160f, 115f, false, tl, sz, style = Stroke(sw, cap = StrokeCap.Round))
-        drawArc(Hud.Magenta.copy(alpha = .25f), 20f, 55f, false, tl, sz, style = Stroke(sw * 2.4f, cap = StrokeCap.Round))
-        drawArc(Hud.Magenta, 20f, 55f, false, tl, sz, style = Stroke(sw, cap = StrokeCap.Round))
-        drawArc(Hud.Cyan.copy(alpha = .5f), 300f, 30f, false, tl, sz, style = Stroke(1.5f))
-        // radar sweep
-        rotate(sweep, c) {
-            drawArc(Brush.sweepGradient(listOf(Color.Transparent, Hud.Cyan.copy(alpha = if (busy) .16f else .07f), Color.Transparent), c), 0f, 50f, true, Offset(c.x - r * .86f, c.y - r * .86f), Size(r * 1.72f, r * 1.72f))
-        }
+        val ringR = r * .94f
+        drawCircle(Hud.Cyan.copy(alpha = .10f), ringR, c, style = Stroke(1.dp.toPx()))
+        if (busy) drawArc(Hud.Cyan.copy(alpha = .8f), sweep, 40f, false, Offset(c.x - ringR, c.y - ringR), Size(ringR * 2, ringR * 2),
+            style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
     }
 
     /** The Jarvis core: a point of light inside rotating segmented rings. */

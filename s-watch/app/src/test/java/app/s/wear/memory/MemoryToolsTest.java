@@ -67,4 +67,32 @@ public class MemoryToolsTest {
         // a still-streaming reply speaks only the sentence part
         assertEquals("오늘은 맑아요.", app.s.wear.Jarvis.speakable("오늘은 **맑아요**.\n```a2ui\n[{\"vers"));
     }
+
+    @Test public void runsToolCallsWrittenAsText() throws Exception {
+        java.util.Set<String> known = new java.util.HashSet<>(java.util.Arrays.asList("web_search"));
+        // the exact text the watch showed
+        String t = "<tool_call:start name=\"web_search\"><tool_arg:start name=\"query\" string=\"true\"><tool_arg:value>\"2026년 12월 13일\" 전국 날씨 오늘<tool_arg:end><tool_call:end>";
+        JSONArray c = app.s.wear.Jarvis.textToolCalls(t, known);
+        assertEquals(1, c.length());
+        JSONObject fn = c.getJSONObject(0).getJSONObject("function");
+        assertEquals("web_search", fn.getString("name"));
+        assertEquals("\"2026년 12월 13일\" 전국 날씨 오늘", new JSONObject(fn.getString("arguments")).getString("query"));
+        assertEquals("", app.s.wear.Jarvis.parse(t).say);
+        assertEquals("", app.s.wear.Jarvis.speakable(t));
+        // Hermes / Qwen style
+        c = app.s.wear.Jarvis.textToolCalls("<tool_call>{\"name\":\"web_search\",\"arguments\":{\"query\":\"서울 날씨\"}}</tool_call>", known);
+        assertEquals("서울 날씨", new JSONObject(c.getJSONObject(0).getJSONObject("function").getString("arguments")).getString("query"));
+        // <function=...> style
+        c = app.s.wear.Jarvis.textToolCalls("<function=web_search>{\"query\":\"비\"}</function>", known);
+        assertEquals("web_search", c.getJSONObject(0).getJSONObject("function").getString("name"));
+        // bare JSON in a fence, only for known tools
+        assertNotNull(app.s.wear.Jarvis.textToolCalls("```json\n{\"name\":\"web_search\",\"arguments\":{\"query\":\"x\"}}\n```", known));
+        assertNull(app.s.wear.Jarvis.textToolCalls("{\"name\":\"홍길동\"}", known));
+        assertNull(app.s.wear.Jarvis.textToolCalls("오늘은 맑아요.", known));
+        // numeric args without string="true"
+        c = app.s.wear.Jarvis.textToolCalls("<tool_call:start name=\"sensors_read\"><tool_arg:start name=\"seconds\"><tool_arg:value>5<tool_arg:end><tool_call:end>", null);
+        assertEquals(5, new JSONObject(c.getJSONObject(0).getJSONObject("function").getString("arguments")).getInt("seconds"));
+        // sanitizer: tags never reach the screen
+        assertEquals("맑아요.", app.s.wear.Jarvis.parse("맑아요. <tool_result>x</tool_result>").say);
+    }
 }
