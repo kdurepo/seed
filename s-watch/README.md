@@ -72,3 +72,19 @@ Held-out validation on 60 PTB patients never used in training, against their mea
 | dataset model, healthy controls | 17.9° | 0.53 | 0.96 / 0.67 / 0.84 |
 
 The front-back (z) component is still the weakest: lead I carries little of it, so its confidence stays lower in the 3D view.
+
+
+## 2.4 — 자비스 마스터 노드 (워치) + 폰·PC 작업 노드
+
+워치의 기존 화면은 그대로이고, 오른쪽 폰 버튼(또는 설정 → **기기 관리 · 보내기**)이 기기 관리 화면을 엽니다.
+
+- **관리**: 폰·PC가 연결을 요청하면 승인/차단, 노드별 상태(연결, 작업 중, 배터리, 작업 폴더, MCP), 삭제, "워치 AI 설정 공유" 토글, AI 키 암호화 저장(Android Keystore, 선택)
+- **제어**: 노드가 알려 준 도구를 한 번 눌러 실행 (폰: 손전등, 폰 찾기, 재생/정지, 볼륨, 알람, 타이머, 링크, 알림, 전화 화면 / PC: 시스템, Git 상태, 화면 잠금, 알림, 링크, 파일 목록)
+- **보내기**: 🎙로 말하고 자비스나 특정 노드를 골라 보냅니다. 노드는 자기 에이전트로 작업하고 진행 단계를 워치로 보내요. 중지 버튼으로 멈출 수 있어요.
+- **자비스**: 메인 화면 마이크로 말할 때도 승인된 노드가 있으면 `list_nodes`, `send_task`, `node_tool`, `task_status`, `stop_task` 도구가 추가돼서 "PC에서 테스트 돌려줘", "폰 손전등 켜줘"처럼 말로 시킬 수 있어요.
+
+모듈: `hubcore`(공통 프로토콜 `/s/hub/*`, 에이전트 루프, 폰↔PC 암호화), `app`(워치), `phone`(폰 노드 앱, 같은 applicationId·서명), PC 노드는 `../s-pc`(Go). 관리·봇 화면 HTML은 `../s-pc/web/hub/`.
+
+Wear OS 메시지는 패키지 이름과 **서명 키가 같아야** 오가요. 워치 APK와 폰 APK를 같은 키스토어로 빌드하세요 (`S_KEYSTORE`, `S_KEYSTORE_PASS` 환경 변수, alias `s`). 예전 디버그 키로 설치한 워치 앱은 한 번 지우고 설치해야 할 수 있어요(지우기 전에 기억 백업).
+
+한계: 워치의 마스터 로직(MasterHub)은 기기에서 아직 검증 전이고, 폰 노드 앱이 백그라운드일 때 알람·링크처럼 화면을 여는 동작은 Android 정책상 "탭해서 실행" 알림으로 바뀌어요. 문자·통화 발신처럼 대신 보내는 동작은 넣지 않았어요.

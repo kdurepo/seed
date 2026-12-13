@@ -76,7 +76,7 @@ const H=window.SHub;
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const KIND={pc:'💻',phone:'📱'};
-const ICON={battery:'🔋',flashlight:'🔦',set_alarm:'⏰',set_timer:'⏱',media:'⏯',volume:'🔊',open_url:'🔗',notify:'🔔',dial:'📞',find_phone:'📣',system_info:'🖥',lock_screen:'🔒',git_status:'🌿',run_tests:'🧪',screenshot:'📸',list_dir:'📁',locate:'📍',ring:'📣'};
+const ICON={battery:'🔋',flashlight:'🔦',set_alarm:'⏰',set_timer:'⏱',media:'⏯',volume:'🔊',open_url:'🔗',notify:'🔔',dial:'📞',find_phone:'📣',system_info:'🖥',lock_screen:'🔒',git_status:'🌿',run_tests:'🧪',screenshot:'📸',list_dir:'📁',locate:'📍',ring:'📣',lock_screen:'🔒'};
 function nodeDot(n){return n.status==='pending'?'pending':n.status==='blocked'?'blocked':n.busy?'busy':n.online?'on':''}
 function nodeMeta(n){
   if(n.status==='pending')return '승인 대기';
@@ -153,8 +153,8 @@ else{ // off-device preview (tools/hub-preview.js)
   const q=new URLSearchParams(location.search);
   window.H={approve(){},block(){},forget(){},shareAi(){},remember(){},listen(){},stop(){},send(){},call(){}};
   S={ai:{ready:true,model:'gpt',remember:true},nodes:[
-   {id:'pc-7f3a',name:'작업실 PC',kind:'pc',status:'approved',online:true,busy:true,workspace:'C:/dev/seed',mcp:['github','filesystem'],shareAi:true,tools:[{name:'system_info',label:'시스템'},{name:'git_status',label:'Git 상태'},{name:'run_tests',label:'테스트'},{name:'screenshot',label:'스크린샷'},{name:'lock_screen',label:'화면 잠금'},{name:'open_url',label:'링크 열기',parameters:{required:['url']}}]},
-   {id:'phone-21c0',name:'갤럭시 S25',kind:'phone',status:'approved',online:true,battery:82,shareAi:true,tools:[{name:'flashlight',label:'손전등'},{name:'find_phone',label:'폰 찾기'},{name:'media',label:'재생/정지'},{name:'set_timer',label:'타이머',parameters:{required:['minutes']}},{name:'set_alarm',label:'알람',parameters:{required:['time']}},{name:'battery',label:'배터리'}]},
+   {id:'pc-7f3a',name:'작업실 PC',kind:'pc',status:'approved',online:true,busy:true,workspace:'C:/dev/seed',mcp:['github','filesystem'],shareAi:true,tools:[{name:'system_info',label:'시스템'},{name:'git_status',label:'Git 상태'},{name:'lock_screen',label:'화면 잠금'},{name:'list_dir',label:'파일 목록'},{name:'notify',label:'PC 알림',parameters:{required:['text']}},{name:'open_url',label:'링크 열기',parameters:{required:['url']}}]},
+   {id:'phone-21c0',name:'갤럭시 S25',kind:'phone',status:'approved',online:true,battery:82,shareAi:true,tools:[{name:'flashlight',label:'손전등'},{name:'find_phone',label:'폰 찾기'},{name:'media',label:'재생/정지'},{name:'set_timer',label:'타이머',parameters:{required:['minutes']}},{name:'set_alarm',label:'알람',parameters:{required:['time']}},{name:'battery',label:'배터리'},{name:'open_url',label:'링크 열기',parameters:{required:['url']}},{name:'volume',label:'볼륨',parameters:{required:['level']}}]},
    {id:'pc-91bd',name:'노트북',kind:'pc',status:'pending',online:true}],
    tasks:[{id:'t1',node:'pc-7f3a',nodeName:'작업실 PC',text:'seed 레포 테스트 돌리고 실패하는 거 고쳐줘',state:'running',steps:[{kind:'tool',text:'run_shell gradle test'},{kind:'step',text:'PersonalModelTest 1건 실패, 원인 확인 중'},{kind:'tool',text:'edit_file PersonalModel.java'}]},
    {id:'t0',node:'phone-21c0',nodeName:'갤럭시 S25',text:'7시 알람 맞춰줘',state:'done',result:'오전 7:00 알람을 맞췄어요.'}]};

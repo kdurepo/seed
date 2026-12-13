@@ -45,7 +45,9 @@ root.mkdir(parents=True,exist_ok=True)
 for name,content in json.loads(pathlib.Path('assets.json').read_text()).items():
     (root/name).write_text(content,encoding='utf-8')
 PY
-"$GRADLE" --no-daemon testDebugUnitTest assembleDebug
 mkdir -p private-output
-cp app/build/outputs/apk/debug/app-debug.apk private-output/S-v2.3-private.apk
-echo "APK: s-watch/private-output/S-v2.3-private.apk"
+"$GRADLE" --no-daemon testDebugUnitTest :hubcore:test assembleDebug
+cp phone/build/outputs/apk/debug/phone-debug.apk private-output/S-v2.4-phone.apk 2>/dev/null || true
+
+cp app/build/outputs/apk/debug/app-debug.apk private-output/S-v2.4-private.apk
+echo "APK: s-watch/private-output/S-v2.4-private.apk"
