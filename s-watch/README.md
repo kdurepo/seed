@@ -31,6 +31,16 @@ Layers (top-left button or voice `body_view`): whole-body, pulse field, ECG pote
 
 `BodyPINN` is a physics-informed network u_θ(x,y,z) (MLP 3‑24‑24‑1) trained continually on the watch with Adam. Its loss combines the KCL virtual sensors (weighted by posterior precision), the Laplace residual in source-free tissue (heart region excluded) and the insulated-skin Neumann condition ∂u/∂n = 0. That last condition is physics the equivalent-source fit does not impose. The PINN field is fused with the Kirchhoff–Helmholtz field by precision weighting in information form, so an untrained PINN adds nothing. Its quality comes from its own data and physics residuals. Weights persist with the personal model. Layer 5 shows the PINN field alone; the whole-body layer shows the fused field.
 
+### Whole-body movement detection from the wrist (2.3)
+
+`PoseEstimator` now detects movements of the whole body, not just the arm, from the wrist IMU:
+
+- **Vertical motion.** The specific force is rotated into the gravity-aligned frame with the game rotation vector, a_up = (R(q)a)_z − |g|. If there is no rotation vector, a slow gravity direction is used instead. It is integrated twice. A zero-velocity update (|a| ≈ g with no rotation ⇒ v = 0) removes drift. The height reference is re-zeroed while the arm is raised, because arm moves change wrist height too.
+- **Sit-down, stand-up and crouch.** A drop or rise of more than 0.22 m within 2 s, with the forearm hanging and the body at rest again afterwards, is read as sitting down or standing up. These events also self-label the posture model. The squat depth follows the wrist height.
+- **Jump.** Free fall (|a| < 3.5 m/s²) followed by an impact. The character tucks its legs in the air and absorbs the landing.
+- **Turning.** ω·ĝ, the gyro projected on the vertical, integrated while the arm hangs still (or while walking), turns the whole body. The heading slowly returns to face the viewer.
+- **Walking.** Recognised from the last 3.5 s, so detection now takes about 3 s instead of about 7. Pelvis bob, roll and rotation follow the stride.
+
 ### Whole-body motion that you can see (2.1)
 
 On the watch only the measured left arm moved visibly. The other joints moved by 0.01–0.03 rad, the legs were hidden behind the card bar, an undecided posture classifier rendered a half squat, and the pose refreshed only 2–3 times per second. Now:
