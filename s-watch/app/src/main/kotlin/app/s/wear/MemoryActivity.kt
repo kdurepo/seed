@@ -175,7 +175,7 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
                 tts?.language = Locale.forLanguageTag(getString(R.string.speech_locale))
                 tts?.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
                     override fun onStart(id: String?) {}
-                    override fun onDone(id: String?) { runOnUiThread { if (mood == Mood.Speaking) mood = Mood.Idle } }
+                    override fun onDone(id: String?) { runOnUiThread { if (mood == Mood.Speaking && askThread == null && tts?.isSpeaking != true) mood = Mood.Idle } }
                     @Deprecated("") override fun onError(id: String?) { runOnUiThread { if (mood == Mood.Speaking) mood = Mood.Idle } }
                 })
             }
@@ -270,12 +270,21 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
     private fun ask(text: String) {
         if (!jarvis.ready()) { showSettings = true; return }
         stopAll(quiet = true)
+        spoken = 0
+        answer = ""
         mood = Mood.Thinking
         step = getString(R.string.memory_thinking)
         val t = Thread {
             val me = Thread.currentThread()
             val reply = try {
-                jarvis.ask(text) { kind, t -> runOnUiThread { step = if (kind == "tool") toolLabel(t.substringBefore(' ')) else t.take(80) } }
+                jarvis.ask(text) { kind, t -> runOnUiThread {
+                    if (askThread !== me) return@runOnUiThread
+                    when (kind) {
+                        "say" -> { answer = t; if (t.isNotEmpty()) { mood = Mood.Speaking; speakDone(t, final = false) } }
+                        "tool" -> step = toolLabel(t.substringBefore(' '))
+                        else -> step = t.take(80)
+                    }
+                } }
             } catch (e: InterruptedException) { null }
             catch (e: Exception) { if (Thread.currentThread().isInterrupted) null else getString(R.string.memory_error, e.message ?: e.toString()) }
             runOnUiThread {
@@ -285,18 +294,41 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
                 if (reply == null) { mood = Mood.Idle; return@runOnUiThread }
                 answer = reply.ifBlank { getString(R.string.memory_screen_ready) }
                 mood = Mood.Speaking
-                tts?.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "jarvis")
+                speakDone(answer, final = true)
             }
         }
         askThread = t
         t.start()
     }
 
+    private var spoken = 0
+
+    /**
+     * Speaks the answer while it streams: each finished sentence is queued as soon as it arrives, the rest at the end.
+     * Only the clean spoken text reaches here (no code, JSON or markup).
+     */
+    private fun speakDone(text: String, final: Boolean) {
+        if (text.length < spoken || (spoken > 0 && !text.startsWith(answerSpokenPrefix))) {
+            if (!final) return
+            if (spoken == 0) { tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis"); spoken = text.length; answerSpokenPrefix = text }
+            return
+        }
+        val rest = text.substring(spoken)
+        val end = if (final) rest.length else rest.indexOfLast { it == '.' || it == '?' || it == '!' || it == '。' || it == '\n' } + 1
+        if (end <= 0) return
+        val chunk = rest.substring(0, end).trim()
+        if (chunk.isNotEmpty()) tts?.speak(chunk, if (spoken == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, "jarvis$spoken")
+        spoken += end
+        answerSpokenPrefix = text.substring(0, spoken)
+    }
+    private var answerSpokenPrefix = ""
+
     /** One stop for everything: listening, the running request and speech. */
     internal fun stopAll(quiet: Boolean = false) {
         recognizer?.cancel()
         askThread?.let { app.s.hub.Llm.cancel(it) }
         askThread = null
+        spoken = 0; answerSpokenPrefix = ""
         tts?.stop()
         if (!quiet && mood != Mood.Idle) step = ""
         mood = Mood.Idle

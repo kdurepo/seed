@@ -12,6 +12,7 @@ import androidx.compose.ui.test.swipeDown
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -150,6 +151,25 @@ class MemoryPreviewTest {
         rule.onRoot().performTouchInput { swipeUp(startY = bottom * .85f, endY = top + 10f, durationMillis = 300) }
         settle(800)
         shot("05b-dynamic-web-scrolled")
+
+        // A real-shaped model reply (json fence, no createSurface, no root) goes through Jarvis.parse into the HUD.
+        rule.activity.runOnUiThread { }
+        showOnScreen(JSONArray().put(msg("deleteSurface", JSONObject().put("surfaceId", "main"))))
+        val reply = Jarvis.parse("지금 심박은 72, 산소포화도는 98%예요. 안정적이에요.\n```json\n[" +
+            "{\"id\":\"card\",\"component\":\"Card\",\"child\":\"col\"}," +
+            "{\"id\":\"col\",\"component\":\"Column\",\"children\":[\"t\",\"row\",\"ch\"],\"align\":\"center\"}," +
+            "{\"id\":\"t\",\"component\":\"Text\",\"text\":\"지금 상태\",\"variant\":\"h5\"}," +
+            "{\"id\":\"row\",\"component\":\"Row\",\"children\":[\"hr\",\"o2\"],\"justify\":\"spaceAround\"}," +
+            "{\"id\":\"hr\",\"component\":\"Stat\",\"label\":\"심박\",\"value\":72,\"unit\":\"bpm\",\"trend\":\"flat\"}," +
+            "{\"id\":\"o2\",\"component\":\"Gauge\",\"label\":\"SpO2\",\"value\":98,\"min\":80,\"max\":100,\"unit\":\"%\",\"tone\":\"green\"}," +
+            "{\"id\":\"ch\",\"component\":\"Chart\",\"title\":\"최근 10분 심박\",\"values\":[70,71,74,73,72,75,72,71,72,72],\"unit\":\"bpm\",\"xLabel\":\"10분\"}]\n```")
+        assertEquals("지금 심박은 72, 산소포화도는 98%예요. 안정적이에요.", reply.say)
+        rule.activity.answer = reply.say
+        showOnScreen(reply.ui!!)
+        shot("06-llm-reply")
+        rule.onRoot().performTouchInput { swipeUp(startY = bottom * .85f, endY = top + 10f, durationMillis = 300) }
+        settle(800)
+        shot("06b-llm-reply-scrolled")
 
         // A renderer error goes back to Jarvis for self-correction.
         val bad = rule.activity.show(JSONArray().put(msg("updateComponents", JSONObject().put("surfaceId", "nope").put("components", JSONArray().put(c("root", "Text", "text" to "x"))))))

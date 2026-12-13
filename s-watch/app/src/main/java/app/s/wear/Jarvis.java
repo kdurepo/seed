@@ -24,6 +24,7 @@ import java.util.Locale;
  */
 public final class Jarvis {
     static final int MAX_ROUNDS = 6;
+    static final int MAX_TOKENS = 1500;
     static final int TOOL_TIMEOUT_S = 40;
     /** The dynamic screen. {@link #show} returns null when every message was accepted, else the renderer's error for self-correction. */
     public interface Screen {
@@ -247,18 +248,126 @@ public final class Jarvis {
         Reply(String say, JSONArray ui) { this.say = say; this.ui = ui; }
     }
 
-    static final java.util.regex.Pattern UI_BLOCK = java.util.regex.Pattern.compile("```(?:a2ui|json)?\\s*(\\[[\\s\\S]*?\\])\\s*```");
+    static final java.util.regex.Pattern FENCE = java.util.regex.Pattern.compile("```[a-zA-Z0-9_-]*\\s*([\\s\\S]*?)(```|$)");
 
-    /** Splits a model reply into the spoken part and the fenced A2UI block. */
+    /** The part of a (possibly still streaming) reply that may be spoken: everything before the first code fence or JSON. */
+    public static String speakable(String raw) {
+        if (raw == null) return "";
+        int cut = raw.length();
+        for (String mark : new String[]{"```", "[{", "{\"", "[\n", "{\n"}) { int i = raw.indexOf(mark); if (i >= 0 && i < cut) cut = i; }
+        return clean(raw.substring(0, cut));
+    }
+
+    static String clean(String t) {
+        return t.replaceAll("[*#`_>|]", "").replaceAll("\\s+", " ").trim();
+    }
+
+    /** Reads A2UI messages from a block: an array, one object, {"messages":[...]}, or one object per line. */
+    static JSONArray readMessages(String body) {
+        String b = body.trim();
+        try { return new JSONArray(b); } catch (Exception ignored) {}
+        try {
+            JSONObject o = new JSONObject(b);
+            if (o.optJSONArray("messages") != null) return o.getJSONArray("messages");
+            if (o.optJSONArray("components") != null) return new JSONArray().put(o);
+            return new JSONArray().put(o);
+        } catch (Exception ignored) {}
+        JSONArray a = new JSONArray();
+        for (String line : b.split("\n")) { line = line.trim().replaceAll(",$", ""); if (line.startsWith("{")) try { a.put(new JSONObject(line)); } catch (Exception ignored) {} }
+        return a.length() > 0 ? a : null;
+    }
+
+    /** Makes a sloppy reply renderable: bare component lists get a surface, a missing createSurface or root is added. */
+    static JSONArray normalize(JSONArray in) {
+        try {
+            if (in == null || in.length() == 0) return null;
+            JSONArray out = new JSONArray();
+            boolean created = false;
+            JSONArray bare = new JSONArray();
+            for (int i = 0; i < in.length(); i++) {
+                JSONObject m = in.optJSONObject(i);
+                if (m == null) continue;
+                if (m.has("component") && m.has("id")) { bare.put(m); continue; }
+                if (m.has("components") && !m.has("updateComponents") && !m.has("createSurface")) {
+                    m = new JSONObject().put("updateComponents", new JSONObject().put("surfaceId", "main").put("components", m.getJSONArray("components")));
+                }
+                if (m.has("createSurface")) created = true;
+                out.put(m);
+            }
+            if (bare.length() > 0) out.put(new JSONObject().put("updateComponents", new JSONObject().put("surfaceId", "main").put("components", bare)));
+            if (out.length() == 0) return null;
+            for (int i = 0; i < out.length(); i++) {
+                JSONObject m = out.getJSONObject(i);
+                if (!m.has("version")) m.put("version", "v0.9");
+                JSONObject u = m.optJSONObject("updateComponents");
+                if (u == null) continue;
+                if (!u.has("surfaceId")) u.put("surfaceId", "main");
+                JSONArray cs = u.optJSONArray("components");
+                if (cs == null) continue;
+                java.util.Set<String> ids = new java.util.LinkedHashSet<>(), used = new java.util.HashSet<>();
+                for (int k = 0; k < cs.length(); k++) {
+                    JSONObject c = cs.optJSONObject(k); if (c == null) continue;
+                    fixTypes(c);
+                    ids.add(c.optString("id"));
+                    if (c.has("child")) used.add(c.optString("child"));
+                    JSONArray ch = c.optJSONArray("children");
+                    if (ch != null) for (int j = 0; j < ch.length(); j++) used.add(ch.optString(j));
+                }
+                if (!ids.contains("root")) {
+                    JSONArray top = new JSONArray();
+                    for (String id : ids) if (!used.contains(id)) top.put(id);
+                    cs.put(new JSONObject().put("id", "root").put("component", "Column").put("children", top).put("align", "center"));
+                }
+            }
+            if (!created) {
+                JSONArray w = new JSONArray().put(new JSONObject().put("version", "v0.9").put("createSurface", new JSONObject().put("surfaceId", "main").put("catalogId", "s://jarvis/catalog/v1")));
+                for (int i = 0; i < out.length(); i++) w.put(out.get(i));
+                out = w;
+            }
+            return out;
+        } catch (Exception e) { return null; }
+    }
+
+    static final java.util.Set<String> TEXT_KEYS = new java.util.HashSet<>(java.util.Arrays.asList("text", "label", "unit", "title", "xLabel", "trend", "tone", "description"));
+
+    /** Models often send numbers where the catalog wants text (Stat 72, Text 3.5): turn them into strings. */
+    static void fixTypes(JSONObject c) throws org.json.JSONException {
+        String type = c.optString("component");
+        java.util.Iterator<String> it = c.keys();
+        java.util.List<String> keys = new java.util.ArrayList<>();
+        while (it.hasNext()) keys.add(it.next());
+        for (String k : keys) {
+            Object v = c.opt(k);
+            if (!(v instanceof Number)) continue;
+            boolean text = TEXT_KEYS.contains(k) || ("value".equals(k) && ("Stat".equals(type) || "Text".equals(type) || "TextField".equals(type)));
+            if (text) c.put(k, fmtNumber(((Number) v).doubleValue()));
+        }
+    }
+
+    static String fmtNumber(double d) {
+        return d == Math.rint(d) && Math.abs(d) < 1e15 ? String.valueOf((long) d) : String.valueOf(Math.round(d * 100) / 100.0);
+    }
+
+    /** Splits a model reply into the spoken part and the A2UI messages, wherever the model put them. */
     public static Reply parse(String text) {
         if (text == null) return new Reply("", null);
-        java.util.regex.Matcher m = UI_BLOCK.matcher(text);
         JSONArray ui = null;
-        String say = text;
-        if (m.find()) {
-            try { ui = new JSONArray(m.group(1)); say = (text.substring(0, m.start()) + text.substring(m.end())).trim(); } catch (Exception ignored) {}
+        int start = -1, end = -1;
+        java.util.regex.Matcher m = FENCE.matcher(text);
+        while (m.find()) {
+            JSONArray a = readMessages(m.group(1));
+            if (a != null) { ui = a; start = m.start(); end = m.end(); break; }
         }
-        return new Reply(say.replaceAll("[*#`]", "").trim(), ui);
+        if (ui == null) {
+            int i = -1;
+            for (String mark : new String[]{"[{", "{\"", "[\n", "{\n"}) { int j = text.indexOf(mark); if (j >= 0 && (i < 0 || j < i)) i = j; }
+            if (i >= 0) {
+                int j = Math.max(text.lastIndexOf(']'), text.lastIndexOf('}'));
+                if (j > i) { JSONArray a = readMessages(text.substring(i, j + 1)); if (a != null) { ui = a; start = i; end = j + 1; } }
+            }
+        }
+        String say = start >= 0 ? text.substring(0, start) + " " + text.substring(end) : text;
+        return new Reply(speakable(say), normalize(ui));
     }
 
     /**
@@ -287,7 +396,11 @@ public final class Jarvis {
         try {
             for (int round = 0; round < MAX_ROUNDS && answer == null; round++) {
                 if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
-                JSONObject reply = l.chat(messages, round == MAX_ROUNDS - 1 ? null : specs);
+                final StringBuilder live = new StringBuilder();
+                JSONObject reply = l.chatStream(messages, round == MAX_ROUNDS - 1 ? null : specs, MAX_TOKENS, piece -> {
+                    live.append(piece);
+                    if (p != null) p.step("say", speakable(live.toString()));
+                });
                 JSONArray calls = reply.optJSONArray("tool_calls");
                 String content = reply.optString("content", "");
                 if (content.equals("null")) content = "";

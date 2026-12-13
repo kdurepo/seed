@@ -50,4 +50,21 @@ public class MemoryToolsTest {
         assertEquals(1, r.ui.length());
         assertNull(app.s.wear.Jarvis.parse("안녕하세요").ui);
     }
+
+    @Test public void readsSloppyScreenReplies() throws Exception {
+        // json fence with one object per line, no createSurface, no root
+        String t = "지금 심박은 72예요.\n```json\n{\"id\":\"g\",\"component\":\"Gauge\",\"label\":\"심박\",\"value\":72,\"min\":40,\"max\":180}\n{\"id\":\"s\",\"component\":\"Stat\",\"label\":\"산소\",\"value\":98,\"unit\":\"%\"}\n```";
+        app.s.wear.Jarvis.Reply r = app.s.wear.Jarvis.parse(t);
+        assertEquals("지금 심박은 72예요.", r.say);
+        assertTrue(r.ui.getJSONObject(0).has("createSurface"));
+        String all = r.ui.toString();
+        assertTrue(all.contains("\"id\":\"root\""));
+        assertTrue(all.contains("Gauge"));
+        // bare JSON without a fence must never be spoken
+        r = app.s.wear.Jarvis.parse("비가 와요. [{\"version\":\"v0.9\",\"createSurface\":{\"surfaceId\":\"main\",\"catalogId\":\"s://jarvis/catalog/v1\"}}]");
+        assertEquals("비가 와요.", r.say);
+        assertNotNull(r.ui);
+        // a still-streaming reply speaks only the sentence part
+        assertEquals("오늘은 맑아요.", app.s.wear.Jarvis.speakable("오늘은 **맑아요**.\n```a2ui\n[{\"vers"));
+    }
 }
