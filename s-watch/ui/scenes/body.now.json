@@ -1,22 +1,261 @@
 {
   "skill": "body.now",
-  "version": "1.2.0",
+  "version": "2.0.0",
   "builtIn": true,
-  "inputs": ["sensor.ppg", "sensor.ecg", "sensor.imu"],
+  "inputs": [
+    "sensor.ppg",
+    "sensor.ecg",
+    "sensor.imu"
+  ],
   "model": "BodyPINN + KirchhoffNetwork",
-  "verify": ["physics.residual", "measured.agreement"],
+  "verify": [
+    "physics.residual",
+    "measured.agreement"
+  ],
+  "about": "기본 탑재 웨어러블 스킬. 심장 층으로 3D 몸을 칠하고, 카드에 심박과 ECG 파형을 보여 준다. 아래 data는 데모 값이다.",
   "view": {
-    "watch": {"type": "Screen", "ring": "$.progress", "children": [
-      {"type": "Text", "style": "title", "text": "@text.body.title"},
-      {"type": "Body", "confidence": "$.clarity"},
-      {"type": "Gauge", "bind": "$.hr", "label": "@text.body.hr", "unit": "@text.unit.bpm", "min": "$.normal_range.min", "max": "$.normal_range.max"},
-      {"type": "Note", "text": "@text.wellness_notice"}
-    ]}
+    "watch": {
+      "backdrop": {
+        "kind": "Body3D",
+        "layer": "$.layer",
+        "clock": "$.clock"
+      },
+      "parts": [
+        {
+          "type": "Ticks",
+          "phase": "$.clock"
+        },
+        {
+          "type": "Arc",
+          "arc": "conf",
+          "value": "$.clarity",
+          "max": 1
+        },
+        {
+          "type": "Arc",
+          "arc": "hr",
+          "value": "$.hr",
+          "max": 180
+        },
+        {
+          "type": "Scan",
+          "arc": "scan",
+          "phase": "$.scan"
+        },
+        {
+          "type": "Text",
+          "slot": "label.hr",
+          "style": "hr",
+          "text": [
+            "$.hr",
+            " ",
+            "@text.unit.BPM"
+          ]
+        },
+        {
+          "type": "Text",
+          "slot": "header",
+          "style": "header",
+          "text": "@text.header.scan"
+        },
+        {
+          "type": "Text",
+          "slot": "notice",
+          "style": "notice",
+          "text": "@text.wellness_notice"
+        },
+        {
+          "type": "Chip",
+          "slot": "chip",
+          "text": "@text.layer.heart",
+          "tone": "$.layer"
+        },
+        {
+          "type": "Button",
+          "slot": "btn.layers",
+          "icon": "layers",
+          "tone": "$.layer"
+        },
+        {
+          "type": "Button",
+          "slot": "btn.settings",
+          "icon": "settings"
+        },
+        {
+          "type": "Button",
+          "slot": "btn.sensors",
+          "icon": "sensors"
+        },
+        {
+          "type": "Button",
+          "slot": "btn.phone",
+          "icon": "phone"
+        },
+        {
+          "type": "Card",
+          "slot": "card",
+          "tone": "$.layer",
+          "title": "@text.card.heart.title",
+          "value": "$.hr",
+          "unit": "@text.unit.bpm",
+          "wave": "$.ecg"
+        },
+        {
+          "type": "Dots",
+          "slot": "dots",
+          "count": "$.page.count",
+          "index": "$.page.index"
+        },
+        {
+          "type": "Button",
+          "slot": "mic",
+          "icon": "mic",
+          "ring": "$.state"
+        },
+        {
+          "type": "Bubble",
+          "slot": "bubble",
+          "text": [
+            "@text.say.heart.a",
+            "$.hr",
+            "@text.say.heart.b"
+          ]
+        }
+      ]
+    }
   },
   "data": {
-    "progress": 0.4,
-    "clarity": 0.7,
+    "layer": "heart",
+    "clock": 0.42,
+    "scan": 0.3,
+    "clarity": 0.71,
     "hr": 72,
-    "normal_range": {"min": 40, "max": 120}
+    "state": "speak",
+    "page": {
+      "count": 7,
+      "index": 1
+    },
+    "ecg": [
+      -0.354,
+      -0.41,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.41,
+      -0.409,
+      -0.405,
+      -0.395,
+      -0.374,
+      -0.347,
+      -0.304,
+      -0.258,
+      -0.227,
+      -0.22,
+      -0.225,
+      -0.254,
+      -0.291,
+      -0.336,
+      -0.371,
+      -0.393,
+      -0.404,
+      -0.409,
+      -0.41,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.41,
+      -0.405,
+      -0.394,
+      -0.372,
+      -0.352,
+      -0.35,
+      -0.358,
+      -0.381,
+      -0.4,
+      -0.408,
+      -0.41,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.417,
+      -0.498,
+      -0.5,
+      0.441,
+      0.5,
+      -0.158,
+      -0.407,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.41,
+      -0.41,
+      -0.407,
+      -0.4,
+      -0.385,
+      -0.357,
+      -0.324,
+      -0.278,
+      -0.238,
+      -0.22,
+      -0.22,
+      -0.238,
+      -0.278,
+      -0.317,
+      -0.357,
+      -0.385,
+      -0.4,
+      -0.407,
+      -0.41,
+      -0.41,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411,
+      -0.411
+    ]
   }
 }

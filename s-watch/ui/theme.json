@@ -1,44 +1,520 @@
 {
-  "node": "theme.watch",
+  "node": "theme.watch.hud",
+  "about": "S 2.x body-scan HUD look. Sizes are for a 450 px round screen and scale to the real one; slot x and y are shares of the screen; angles are degrees from 12 o'clock, clockwise.",
   "basePx": 450,
   "color": {
-    "bg": "#081530",
-    "ink": "#EAF6FF",
-    "accent": "#4FE3FF",
-    "line": "#2A3F66",
-    "chip.fill": "#12244A",
-    "ring.track": "#16284D",
-    "text.title": "#EAF6FF",
-    "text.body": "#EAF6FF",
-    "text.note": "#8FA6C8",
-    "state.listen": "#5CF2C8",
+    "ticks": "#4FE3FF38",
+    "ticks.major": "#4FE3FF70",
+    "marker.halo": "#4FE3FF40",
+    "marker.dot": "#BFF6FF",
+    "arc.conf.track": "#4FE3FF2A",
+    "level.good": "#4FE3FF",
+    "level.mid": "#FFC04D",
+    "level.low": "#FF4F7A",
+    "arc.hr.track": "#FF4FA830",
+    "hr": "#FF4FA8",
+    "arc.scan.track": "#4FE3FF30",
+    "scan": "#4FE3FFB0",
+    "header": "#4FE3FFCC",
+    "note": "#8FA6C8",
+    "hr.label": "#FF8CC6",
+    "tone.me": "#4FE3FF",
+    "tone.pulse": "#D06BFF",
+    "tone.heart": "#FF4D7A",
+    "tone.clarity": "#5CF2C8",
+    "tone.ai": "#A98BFF",
+    "state.listen": "#4FE3FF",
     "state.think": "#A98BFF",
-    "state.speak": "#4FE3FF",
-    "state.work": "#FF4FA8"
+    "state.speak": "#FF4FA8",
+    "state.confirm": "#FFC04D",
+    "chip.fill": "#081530B0",
+    "chip.text": "#E8F8FF",
+    "button.fill": "#061226C0",
+    "button.ring": "#4FE3FF",
+    "icon": "#CFEFFF",
+    "icon.pulse": "#7CF3D4",
+    "icon.mic": "#CFF7EE",
+    "card.fill": "#081530C8",
+    "card.title": "#A9E6F5",
+    "card.value": "#F4FDFF",
+    "card.unit": "#8FB3C8",
+    "card.sub": "#7F9FB8",
+    "meter.off": "#2A4A663C",
+    "wave.grid": "#6FB8FF28",
+    "dots.on": "#4FE3FF",
+    "dots.off": "#5F86A666",
+    "bubble.fill": "#081530E0",
+    "bubble.glow": "#4FE3FF40",
+    "bubble.line": "#4FE3FFCC",
+    "bubble.text": "#EAFCFF"
   },
   "size": {
-    "inset": 34,
-    "gap": 14,
-    "stroke": 3,
-    "core": 34,
-    "core.eye": 4,
-    "text.title": 30,
-    "text.body": 22,
-    "text.note": 17,
-    "chip.h": 40,
-    "chip.gap": 8,
-    "chip.text": 20,
-    "chip.padX": 22,
-    "body": 96,
-    "gauge.value": 40,
-    "gauge.bar": 8,
-    "gauge.w": 170,
-    "hold.h": 52,
-    "hold.text": 22,
-    "hold.padX": 28,
-    "ring.w": 8,
-    "ring.inset": 6
+    "ticks.r": 219.6,
+    "ticks.len": 4.95,
+    "ticks.len.major": 9.9,
+    "ticks.w": 1,
+    "ticks.w.major": 1.6,
+    "marker.r": 216.9,
+    "marker.halo": 7.2,
+    "marker.dot": 2.7,
+    "chip.padX": 31.5,
+    "chip.radius": 4.5,
+    "chip.bracket": 8.1,
+    "chip.bracket.w": 1.6,
+    "chip.dot": 4.05,
+    "chip.dot.x": 11.7,
+    "chip.text.dx": 5.4,
+    "button.glow.w": 5,
+    "button.ring.w": 1.6,
+    "card.radius": 8.1,
+    "card.bracket": 15.75,
+    "card.bracket.w": 2,
+    "card.border.w": 1,
+    "card.pad": 18,
+    "card.dot": 4.5,
+    "card.dot.y": 20.25,
+    "card.title.x": 29.25,
+    "card.title.y": 25.65,
+    "card.unit.gap": 5.4,
+    "card.sub.y": 13.5,
+    "card.right.gap": 9,
+    "card.right.pad": 18,
+    "wave.w": 1.8,
+    "wave.grid.w": 1,
+    "meter.gap": 2.7,
+    "meter.h": 9.9,
+    "text.glow": 2,
+    "dots.gap": 9.9,
+    "dots.on": 3.15,
+    "dots.off": 2.025,
+    "bubble.padX": 31.5,
+    "bubble.tail": 9,
+    "bubble.tail.h": 11.25,
+    "bubble.tail.dx": 2.25,
+    "bubble.glow.w": 5,
+    "bubble.line.w": 1.4
   },
-  "ratio": { "leading": 1.3, "tint": 0.15 },
-  "bold": ["title"]
+  "number": {
+    "ticks.count": 72,
+    "ticks.every": 6,
+    "glow.alpha": 0.25,
+    "button.ring.alpha": 0.6,
+    "icon.scale": 0.46,
+    "baseline": 0.361,
+    "bracket.glow": 4,
+    "bracket.glow.alpha": 0.19,
+    "card.border.alpha": 0.275,
+    "card.value.y": 0.67,
+    "card.right.y": 0.5,
+    "wave.h": 0.32,
+    "wave.glow": 3.2,
+    "wave.glow.alpha": 0.235,
+    "wave.grid.rows": 1,
+    "wave.grid.cols": 4,
+    "meter.count": 10,
+    "text.glow.alpha": 0.086
+  },
+  "type": {
+    "header": {
+      "face": "mono",
+      "bold": true,
+      "size": 11.7,
+      "tracking": 0.18,
+      "color": "header"
+    },
+    "notice": {
+      "face": "sans",
+      "size": 10,
+      "color": "note"
+    },
+    "hr": {
+      "face": "mono",
+      "bold": true,
+      "size": 11.7,
+      "color": "hr.label"
+    },
+    "chip": {
+      "face": "sans",
+      "bold": true,
+      "size": 16.2,
+      "color": "chip.text"
+    },
+    "card.title": {
+      "face": "sans",
+      "bold": true,
+      "size": 14.85,
+      "color": "card.title"
+    },
+    "card.value": {
+      "face": "sans",
+      "bold": true,
+      "size": 38.25,
+      "color": "card.value"
+    },
+    "card.unit": {
+      "face": "sans",
+      "size": 14.4,
+      "color": "card.unit"
+    },
+    "card.sub": {
+      "face": "sans",
+      "size": 12.6,
+      "color": "card.sub"
+    },
+    "card.body": {
+      "face": "sans",
+      "bold": true,
+      "size": 21,
+      "color": "card.value"
+    },
+    "bubble": {
+      "face": "sans",
+      "bold": true,
+      "size": 16.2,
+      "color": "bubble.text"
+    }
+  },
+  "slot": {
+    "header": {
+      "x": 0.5,
+      "y": 0.078
+    },
+    "notice": {
+      "x": 0.5,
+      "y": 0.108
+    },
+    "label.hr": {
+      "x": 0.93,
+      "y": 0.585,
+      "align": "right"
+    },
+    "chip": {
+      "x": 0.5,
+      "y": 0.128,
+      "h": 26.1
+    },
+    "btn.layers": {
+      "x": 0.22,
+      "y": 0.26,
+      "r": 26.1,
+      "ring": 26.1
+    },
+    "btn.settings": {
+      "x": 0.78,
+      "y": 0.26,
+      "r": 26.1,
+      "ring": 26.1
+    },
+    "btn.sensors": {
+      "x": 0.09,
+      "y": 0.5,
+      "r": 22.5,
+      "ring": 22.5
+    },
+    "btn.phone": {
+      "x": 0.91,
+      "y": 0.5,
+      "r": 22.5,
+      "ring": 22.5
+    },
+    "bubble": {
+      "x": 0.5,
+      "y": 0.55,
+      "w": 333,
+      "h": 27
+    },
+    "card": {
+      "x": 0.5,
+      "y": 0.615,
+      "w": 315,
+      "h": 105.75
+    },
+    "dots": {
+      "x": 0.5,
+      "y": 0.875
+    },
+    "mic": {
+      "x": 0.5,
+      "y": 0.935,
+      "r": 18,
+      "ring": 22.5
+    }
+  },
+  "arc": {
+    "conf": {
+      "start": 305,
+      "sweep": 110,
+      "r": 209.25,
+      "w": 7.2,
+      "glow": 18,
+      "track": "arc.conf.track",
+      "levels": "conf"
+    },
+    "hr": {
+      "start": 112,
+      "sweep": 46,
+      "r": 209.25,
+      "w": 4.95,
+      "glow": 15.75,
+      "track": "arc.hr.track",
+      "color": "hr"
+    },
+    "scan": {
+      "start": 202,
+      "sweep": 46,
+      "marker": 6,
+      "r": 209.25,
+      "w": 4.95,
+      "track": "arc.scan.track",
+      "color": "scan"
+    }
+  },
+  "levels": {
+    "conf": [
+      {
+        "min": 0.6,
+        "color": "level.good"
+      },
+      {
+        "min": 0.3,
+        "color": "level.mid"
+      },
+      {
+        "min": 0,
+        "color": "level.low"
+      }
+    ]
+  },
+  "icon": {
+    "layers": [
+      {
+        "kind": "lines",
+        "pts": [
+          -1,
+          -0.62,
+          0,
+          -1.0,
+          1,
+          -0.62,
+          0,
+          -0.24
+        ],
+        "closed": true,
+        "color": "tone",
+        "sw": 1.8
+      },
+      {
+        "kind": "lines",
+        "pts": [
+          -1,
+          0,
+          0,
+          -0.38,
+          1,
+          0,
+          0,
+          0.38
+        ],
+        "closed": true,
+        "color": "icon",
+        "sw": 1.8
+      },
+      {
+        "kind": "lines",
+        "pts": [
+          -1,
+          0.62,
+          0,
+          0.24,
+          1,
+          0.62,
+          0,
+          1.0
+        ],
+        "closed": true,
+        "color": "icon",
+        "sw": 1.8
+      }
+    ],
+    "settings": [
+      {
+        "kind": "circle",
+        "c": [
+          0,
+          0
+        ],
+        "r": 0.55,
+        "color": "icon",
+        "sw": 2
+      },
+      {
+        "kind": "lines",
+        "pts": [
+          0.8,
+          0.0,
+          1.2,
+          0.0
+        ],
+        "color": "icon",
+        "sw": 2
+      },
+      {
+        "kind": "lines",
+        "pts": [
+          0.5657,
+          0.5657,
+          0.8485,
+          0.8485
+        ],
+        "color": "icon",
+        "sw": 2
+      },
+      {
+        "kind": "lines",
+        "pts": [
+          0.0,
+          0.8,
+          0.0,
+          1.2
+        ],
+        "color": "icon",
+        "sw": 2
+      },
+      {
+        "kind": "lines",
+        "pts": [
+          -0.5657,
+          0.5657,
+          -0.8485,
+          0.8485
+        ],
+        "color": "icon",
+        "sw": 2
+      },
+      {
+        "kind": "lines",
+        "pts": [
+          -0.8,
+          0.0,
+          -1.2,
+          0.0
+        ],
+        "color": "icon",
+        "sw": 2
+      },
+      {
+        "kind": "lines",
+        "pts": [
+          -0.5657,
+          -0.5657,
+          -0.8485,
+          -0.8485
+        ],
+        "color": "icon",
+        "sw": 2
+      },
+      {
+        "kind": "lines",
+        "pts": [
+          -0.0,
+          -0.8,
+          -0.0,
+          -1.2
+        ],
+        "color": "icon",
+        "sw": 2
+      },
+      {
+        "kind": "lines",
+        "pts": [
+          0.5657,
+          -0.5657,
+          0.8485,
+          -0.8485
+        ],
+        "color": "icon",
+        "sw": 2
+      }
+    ],
+    "sensors": [
+      {
+        "kind": "lines",
+        "pts": [
+          -1.1,
+          0,
+          -0.5,
+          0,
+          -0.25,
+          -0.8,
+          0.15,
+          0.8,
+          0.45,
+          0,
+          1.1,
+          0
+        ],
+        "color": "icon.pulse",
+        "sw": 2.2
+      }
+    ],
+    "phone": [
+      {
+        "kind": "rrect",
+        "x": -0.6,
+        "y": -1,
+        "w": 1.2,
+        "h": 2,
+        "r": 0.25,
+        "color": "icon",
+        "sw": 2
+      },
+      {
+        "kind": "circle",
+        "c": [
+          0,
+          0.66
+        ],
+        "r": 0.12,
+        "fill": true,
+        "color": "icon",
+        "sw": 0
+      }
+    ],
+    "mic": [
+      {
+        "kind": "rrect",
+        "x": -0.4348,
+        "y": -1.1957,
+        "w": 0.8696,
+        "h": 1.4565,
+        "r": 0.4348,
+        "fill": true,
+        "color": "icon.mic",
+        "sw": 0
+      },
+      {
+        "kind": "arc",
+        "c": [
+          0,
+          -0.1087
+        ],
+        "r": 0.7717,
+        "start": 110,
+        "sweep": 140,
+        "color": "icon.mic",
+        "sw": 1.8
+      },
+      {
+        "kind": "lines",
+        "pts": [
+          0,
+          0.6522,
+          0,
+          1.087
+        ],
+        "color": "icon.mic",
+        "sw": 1.8
+      }
+    ]
+  }
 }

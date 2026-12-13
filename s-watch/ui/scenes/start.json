@@ -1,15 +1,119 @@
 {
   "scene": "start",
-  "about": "처음 켰을 때. 추천 칩은 자비스가 시간대와 기기 상태를 보고 만든다. 아래 data는 데모 값이다.",
+  "about": "처음 켰을 때. 3D 몸 위에 HUD를 그린다. 자비스가 첫 말을 고르고, 카드는 몸이 얼마나 또렷하게 보이는지 보여 준다. 아래 data는 데모 값이다.",
   "view": {
-    "watch": {"type": "Screen", "children": [
-      {"type": "Core", "state": "$.state"},
-      {"type": "Text", "style": "title", "text": "@text.hello"},
-      {"type": "Chips", "items": "$.chips"}
-    ]}
+    "watch": {
+      "backdrop": {
+        "kind": "Body3D",
+        "layer": "$.layer",
+        "clock": "$.clock"
+      },
+      "parts": [
+        {
+          "type": "Ticks",
+          "phase": "$.clock"
+        },
+        {
+          "type": "Arc",
+          "arc": "conf",
+          "value": "$.clarity",
+          "max": 1
+        },
+        {
+          "type": "Arc",
+          "arc": "hr",
+          "value": "$.hr",
+          "max": 180
+        },
+        {
+          "type": "Scan",
+          "arc": "scan",
+          "phase": "$.scan"
+        },
+        {
+          "type": "Text",
+          "slot": "label.hr",
+          "style": "hr",
+          "text": [
+            "$.hr",
+            " ",
+            "@text.unit.BPM"
+          ]
+        },
+        {
+          "type": "Text",
+          "slot": "header",
+          "style": "header",
+          "text": "@text.header.scan"
+        },
+        {
+          "type": "Chip",
+          "slot": "chip",
+          "text": "@text.layer.me",
+          "tone": "$.layer"
+        },
+        {
+          "type": "Button",
+          "slot": "btn.layers",
+          "icon": "layers",
+          "tone": "$.layer"
+        },
+        {
+          "type": "Button",
+          "slot": "btn.settings",
+          "icon": "settings"
+        },
+        {
+          "type": "Button",
+          "slot": "btn.sensors",
+          "icon": "sensors"
+        },
+        {
+          "type": "Button",
+          "slot": "btn.phone",
+          "icon": "phone"
+        },
+        {
+          "type": "Card",
+          "slot": "card",
+          "tone": "$.layer",
+          "title": "@text.card.me.title",
+          "value": "$.clarity_pct",
+          "unit": "@text.unit.pct",
+          "sub": "@text.card.me.sub",
+          "meter": "$.clarity"
+        },
+        {
+          "type": "Dots",
+          "slot": "dots",
+          "count": "$.page.count",
+          "index": "$.page.index"
+        },
+        {
+          "type": "Button",
+          "slot": "mic",
+          "icon": "mic",
+          "ring": "$.state"
+        },
+        {
+          "type": "Bubble",
+          "slot": "bubble",
+          "text": "@text.say.hello"
+        }
+      ]
+    }
   },
   "data": {
+    "layer": "me",
+    "clock": 0.27,
+    "scan": 0.6,
+    "clarity": 0.68,
+    "clarity_pct": 68,
+    "hr": 72,
     "state": "listen",
-    "chips": ["@text.chip.body_now", "@text.chip.plan_tomorrow", "@text.chip.sleep"]
+    "page": {
+      "count": 7,
+      "index": 0
+    }
   }
 }

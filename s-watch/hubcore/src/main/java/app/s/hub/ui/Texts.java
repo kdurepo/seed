@@ -35,8 +35,14 @@ public final class Texts {
         return s;
     }
 
+    /** A list here is joined: ["$.hr", " ", "@text.unit"] reads as one string; any missing part makes it null. */
     public String string(Object v, JSONObject data, java.util.List<String> diag) {
         Object r = value(v, data, diag);
+        if (r instanceof JSONArray) {
+            StringBuilder b = new StringBuilder(); JSONArray a = (JSONArray) r;
+            for (int i = 0; i < a.length(); i++) { String s = string(a.opt(i), data, diag); if (s == null) return null; b.append(s); }
+            return b.toString();
+        }
         return r == null || r == JSONObject.NULL ? null : String.valueOf(r);
     }
 

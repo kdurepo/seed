@@ -51,6 +51,61 @@ public final class Theme {
         return false;
     }
 
+    /** An unscaled number such as a count, an angle or a share of something. */
+    public float number(String key, java.util.List<String> diag) {
+        JSONObject r = node.optJSONObject("number");
+        if (r == null || !r.has(key)) { diag.add("theme.number." + key); return Float.NaN; }
+        return (float) r.optDouble(key);
+    }
+
+    /** A named place on the screen: x and y as shares of the screen, optional sizes (scaled) and align. */
+    public static final class Slot { public float x, y, w, h, r, ring; public int align; }
+
+    public Slot slot(String name, float px, java.util.List<String> diag, String... sizes) {
+        JSONObject all = node.optJSONObject("slot"), o = all == null ? null : all.optJSONObject(name);
+        if (o == null) { diag.add("theme.slot." + name); return null; }
+        Slot s = new Slot();
+        if (!o.has("x") || !o.has("y")) { diag.add("theme.slot." + name + ".xy"); return null; }
+        s.x = (float) o.optDouble("x") * px; s.y = (float) o.optDouble("y") * px;
+        s.align = "left".equals(o.optString("align")) ? -1 : "right".equals(o.optString("align")) ? 1 : 0;
+        for (String k : sizes) {
+            if (!o.has(k)) { diag.add("theme.slot." + name + "." + k); return null; }
+            float v = (float) o.optDouble(k) * scale;
+            switch (k) { case "w": s.w = v; break; case "h": s.h = v; break; case "r": s.r = v; break; case "ring": s.ring = v; break; default: break; }
+        }
+        return s;
+    }
+
+    /** A text style: font face, weight, size (scaled), letter spacing and colour token. */
+    public static final class Style { public String face; public boolean bold; public float size, tracking; public int color; }
+
+    public Style style(String name, java.util.List<String> diag) {
+        JSONObject all = node.optJSONObject("type"), o = all == null ? null : all.optJSONObject(name);
+        if (o == null) { diag.add("theme.type." + name); return null; }
+        int before = diag.size();
+        Style s = new Style();
+        s.face = o.optString("face", ""); if (s.face.isEmpty()) diag.add("theme.type." + name + ".face");
+        if (!o.has("size")) diag.add("theme.type." + name + ".size");
+        s.size = (float) o.optDouble("size", 0) * scale;
+        s.bold = o.optBoolean("bold", false);
+        s.tracking = (float) o.optDouble("tracking", 0);
+        s.color = color(o.optString("color", "?"), diag);
+        return diag.size() > before ? null : s;
+    }
+
+    /** Any other block of the theme, such as arc geometry, colour levels or icon shapes. */
+    public JSONObject block(String group, String name, java.util.List<String> diag) {
+        JSONObject all = node.optJSONObject(group), o = all == null ? null : all.optJSONObject(name);
+        if (o == null) diag.add("theme." + group + "." + name);
+        return o;
+    }
+
+    public org.json.JSONArray list(String group, String name, java.util.List<String> diag) {
+        JSONObject all = node.optJSONObject(group); org.json.JSONArray a = all == null ? null : all.optJSONArray(name);
+        if (a == null) diag.add("theme." + group + "." + name);
+        return a;
+    }
+
     /** "#RRGGBB" or "#RRGGBBAA" to ARGB. */
     static int parse(String hex) {
         String h = hex.startsWith("#") ? hex.substring(1) : hex;

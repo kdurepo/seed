@@ -2,15 +2,24 @@
   "node": "text.ko",
   "locale": "ko",
   "text": {
-    "hello": "안녕하세요",
-    "chip.body_now": "오늘 몸 상태",
-    "chip.plan_tomorrow": "내일 일정 정리",
-    "chip.sleep": "수면 기록 보기",
-    "body.title": "몸 지금",
-    "body.hr": "심박",
+    "ellipsis": "…",
+    "header.scan": "BODY SCAN",
+    "header.check": "CHECK",
     "unit.bpm": "bpm",
-    "wellness_notice": "건강 참고용, 진단 아님",
+    "unit.BPM": "BPM",
+    "unit.pct": "%",
+    "layer.me": "나",
+    "layer.heart": "심장",
+    "layer.check": "확인",
+    "say.hello": "말만 하세요, 알아서 할게요",
+    "say.heart.a": "두근두근, 1분에 ",
+    "say.heart.b": "번",
+    "say.approve": "이 메일, 보내도 될까요?",
+    "card.me.title": "지금 내 모습",
+    "card.me.sub": "또렷하게 보이는 정도",
+    "card.heart.title": "심장",
+    "wellness_notice": "추정치 · 의료기기 아님",
     "approve.title": "보내기 전에 확인",
-    "approve.hold": "길게 눌러 승인"
+    "approve.hold": "마이크를 길게 눌러 승인"
   }
 }

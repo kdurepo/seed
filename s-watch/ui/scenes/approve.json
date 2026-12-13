@@ -1,16 +1,110 @@
 {
   "scene": "approve",
-  "about": "되돌릴 수 없는 일은 길게 눌러야 실행된다. 무엇을 할지는 data로 온다. 아래 data는 데모 값이다.",
+  "about": "되돌릴 수 없는 일 앞에서. 자비스가 무엇을 할지 카드에 적고, 마이크를 길게 누르는 동안 링이 차오르면 승인된다. 아래 data는 데모 값이다.",
   "view": {
-    "watch": {"type": "Screen", "children": [
-      {"type": "Core", "state": "$.state", "eyes": false},
-      {"type": "Text", "style": "title", "text": "@text.approve.title"},
-      {"type": "Text", "style": "body", "text": "$.action"},
-      {"type": "Hold", "label": "@text.approve.hold"}
-    ]}
+    "watch": {
+      "backdrop": {
+        "kind": "Body3D",
+        "layer": "$.layer",
+        "clock": "$.clock"
+      },
+      "parts": [
+        {
+          "type": "Ticks",
+          "phase": "$.clock"
+        },
+        {
+          "type": "Arc",
+          "arc": "conf",
+          "value": "$.clarity",
+          "max": 1
+        },
+        {
+          "type": "Arc",
+          "arc": "hr",
+          "value": "$.hr",
+          "max": 180
+        },
+        {
+          "type": "Scan",
+          "arc": "scan",
+          "phase": "$.scan"
+        },
+        {
+          "type": "Text",
+          "slot": "label.hr",
+          "style": "hr",
+          "text": [
+            "$.hr",
+            " ",
+            "@text.unit.BPM"
+          ]
+        },
+        {
+          "type": "Text",
+          "slot": "header",
+          "style": "header",
+          "text": "@text.header.check"
+        },
+        {
+          "type": "Chip",
+          "slot": "chip",
+          "text": "@text.layer.check",
+          "tone": "$.tone"
+        },
+        {
+          "type": "Button",
+          "slot": "btn.layers",
+          "icon": "layers",
+          "tone": "$.tone"
+        },
+        {
+          "type": "Button",
+          "slot": "btn.settings",
+          "icon": "settings"
+        },
+        {
+          "type": "Button",
+          "slot": "btn.sensors",
+          "icon": "sensors"
+        },
+        {
+          "type": "Button",
+          "slot": "btn.phone",
+          "icon": "phone"
+        },
+        {
+          "type": "Card",
+          "slot": "card",
+          "tone": "$.tone",
+          "title": "@text.approve.title",
+          "body": "$.action",
+          "sub": "@text.approve.hold"
+        },
+        {
+          "type": "Button",
+          "slot": "mic",
+          "icon": "mic",
+          "ring": "$.state",
+          "progress": "$.hold"
+        },
+        {
+          "type": "Bubble",
+          "slot": "bubble",
+          "text": "@text.say.approve"
+        }
+      ]
+    }
   },
   "data": {
-    "state": "work",
+    "layer": "me",
+    "tone": "ai",
+    "clock": 0.55,
+    "scan": 0.8,
+    "clarity": 0.68,
+    "hr": 74,
+    "state": "confirm",
+    "hold": 0.35,
     "action": "보고서 메일 보내기"
   }
 }
