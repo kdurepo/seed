@@ -20,7 +20,7 @@ final class AdaptivePINN {
   JSONObject save()throws JSONException{return new JSONObject().put("w",matrix(w)).put("v",matrix(v)).put("b",new JSONArray(b)).put("c",new JSONArray(c)).put("mean",mean).put("sd",sd);}
   static Net load(JSONObject cp)throws JSONException{Net n=new Net();n.mean=cp.getDouble("mean");n.sd=cp.getDouble("sd");if(n.sd<=0||!Double.isFinite(n.sd))throw new JSONException("scale");read(cp.getJSONArray("w"),n.w);read(cp.getJSONArray("v"),n.v);read(cp.getJSONArray("b"),n.b);read(cp.getJSONArray("c"),n.c);return n;}
  }
- static JSONArray matrix(double[][] x){JSONArray a=new JSONArray();for(double[] r:x)a.put(new JSONArray(r));return a;}
+ static JSONArray matrix(double[][] x)throws JSONException{JSONArray a=new JSONArray();for(double[] r:x)a.put(new JSONArray(r));return a;}
  static void read(JSONArray a,double[] r)throws JSONException{if(a.length()!=r.length)throw new JSONException("shape");for(int i=0;i<r.length;i++)r[i]=a.getDouble(i);}
  static void read(JSONArray a,double[][] r)throws JSONException{if(a.length()!=r.length)throw new JSONException("shape");for(int i=0;i<r.length;i++)read(a.getJSONArray(i),r[i]);}
  static double rmse(Net n,double[] x,int start,int end){double sum=0;for(int i=start;i<end;i++){double p=n==null?x[i-1]:n.mean+n.sd*n.predict(x,i)[0];double e=p-x[i];sum+=e*e;}return Math.sqrt(sum/(end-start));}
