@@ -14,7 +14,7 @@ final class BodyDynamics {
   double[] p=new double[20];p[0]=pulse*(.8+.2*amplitude);p[10]=0;
   double[][] g=new double[20][20];for(int i=0;i<E.length;i++){int a=E[i][0],b=E[i][1];g[a][b]=g[b][a]=1/R[i];g[a+10][b+10]=g[b+10][a+10]=1/(R[i]*.65);}
   for(int leaf:new int[]{1,4,5,8,9})g[leaf][leaf+10]=g[leaf+10][leaf]=.35;
-  for(int k=0;k<90;k++)for(int i=1;i<20;i++){if(i==10)continue;double sum=0,weight=0;for(int j=0;j<20;j++){sum+=g[i][j]*p[j];weight+=g[i][j];}if(weight>0)p[i]=sum/weight;}
+  for(int k=0;k<180;k++)for(int i=1;i<20;i++){if(i==10)continue;double sum=0,weight=0;for(int j=0;j<20;j++){sum+=g[i][j]*p[j];weight+=g[i][j];}if(weight>0)p[i]=sum/weight;}
   double[] b=new double[E.length*2];for(int i=0;i<E.length;i++){int a=E[i][0],c=E[i][1];b[i]=(p[a]-p[c])/R[i];b[i+E.length]=(p[c+10]-p[a+10])/(R[i]*.65);}
   double residual=0;for(int i=1;i<20;i++){if(i==10)continue;double sum=0;for(int j=0;j<20;j++)sum+=g[i][j]*(p[i]-p[j]);residual=Math.max(residual,Math.abs(sum));}
   // The existing electrical graph is a normalized assumed boundary, not physiological voltage.
@@ -31,5 +31,5 @@ final class BodyDynamics {
   for(int i=0;i<n;i++){int pivot=i;for(int j=i+1;j<n;j++)if(Math.abs(a[j][i])>Math.abs(a[pivot][i]))pivot=j;double[] row=a[i];a[i]=a[pivot];a[pivot]=row;double tmp=b[i];b[i]=b[pivot];b[pivot]=tmp;double div=a[i][i];for(int j=i;j<n;j++)a[i][j]/=div;b[i]/=div;for(int t=0;t<n;t++){if(t==i)continue;double v=a[t][i];for(int j=i;j<n;j++)a[t][j]-=v*a[i][j];b[t]-=v*b[i];}}
   return b;
  }
- static JSONObject describe(Frame f)throws JSONException{return new JSONObject().put("circulation","unitless arterial/venous resistance network simulation; not measured flow").put("electrical","regularized discrete Kirchhoff-Helmholtz inverse from a normalized wrist proxy; assumed graph and parameters; not measured body current").put("brain","synthetic 10 Hz illustrative oscillation; no EEG measurement").put("boundaryProxyAvailable",f.observed).put("heartRateInputBpm",JSONObject.NULL).put("maxConservationResidual",f.residual);}
+ static JSONObject describe(Frame f)throws JSONException{return new JSONObject().put("circulation","unitless arterial/venous resistance network simulation; not measured flow").put("electrical","regularized discrete Kirchhoff-Helmholtz inverse from a normalized wrist proxy; assumed graph and parameters; not measured body current").put("brain","synthetic 10 Hz illustrative oscillation; no EEG measurement").put("boundaryProxyAvailable",f.observed).put("simulationHeartRateBpm",f.bpm).put("maxConservationResidual",f.residual);}
 }
