@@ -2,8 +2,7 @@ plugins { id 'com.android.application' version '8.7.3' }
 android {
  namespace 'app.s.wear'
  compileSdk 35
- defaultConfig { applicationId 'app.s.wear'; minSdk 30; targetSdk 35; versionCode 18; versionName '2.5' }
- sourceSets { main { assets.srcDirs += ['../../s-pc/web'] } }
+ defaultConfig { applicationId 'app.s.wear'; minSdk 30; targetSdk 35; versionCode 19; versionName '2.5.1' }
  signingConfigs { shared { def ks=System.getenv('S_KEYSTORE'); if(ks){ storeFile file(ks); storePassword System.getenv('S_KEYSTORE_PASS'); keyAlias 's'; keyPassword System.getenv('S_KEYSTORE_PASS') } } }
  buildTypes { debug { if(System.getenv('S_KEYSTORE')) signingConfig signingConfigs.shared } }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
