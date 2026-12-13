@@ -4,3 +4,8 @@ app/build/
 local.properties
 *.jks
 *.keystore
+
+private-output/
+app/libs/*.zip
+app/src/main/assets/
+samsung-health-sensor-sdk*.zip
