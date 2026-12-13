@@ -33,7 +33,7 @@ jobs:
           for name,content in json.loads(pathlib.Path('assets.json').read_text()).items():
               (root/name).write_text(content,encoding='utf-8')
           PY
-      - run: gradle --no-daemon assembleDebug
+      - run: gradle --no-daemon testDebugUnitTest assembleDebug
         working-directory: s-watch
       - uses: actions/upload-artifact@v4
         with:
