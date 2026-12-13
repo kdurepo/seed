@@ -130,6 +130,8 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
     internal var answer by mutableStateOf("")
     internal var showSettings by mutableStateOf(false)
     internal var showTyping by mutableStateOf(false)
+    /** Text mode (menu switch): type instead of talk, answers shown silently. */
+    internal var textMode by mutableStateOf(false)
     internal var showMenu by mutableStateOf(false)
     internal var showSessions by mutableStateOf(false)
     internal var showMcp by mutableStateOf(false)
@@ -200,6 +202,7 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
         if (checkSelfPermission(Manifest.permission.BODY_SENSORS) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(arrayOf(Manifest.permission.BODY_SENSORS, Manifest.permission.ACTIVITY_RECOGNITION, Manifest.permission.RECORD_AUDIO), 7)
         val prefs = getSharedPreferences("memory", 0)
+        textMode = prefs.getBoolean("textMode", false)
         if (!prefs.getBoolean("notice", false)) {
             prefs.edit().putBoolean("notice", true).apply()
             android.app.AlertDialog.Builder(this).setMessage(R.string.start_notice).setPositiveButton(R.string.ok, null).show()
@@ -251,6 +254,7 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
     /** Speech stays inside the app: SpeechRecognizer with no system dialog; the core turns green while listening. */
     private fun listen() {
         if (!jarvis.ready()) { showSettings = true; return }
+        if (textMode) { showTyping = true; return }
         if (mood == Mood.Listening) { recognizer?.stopListening(); return }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 8); return
@@ -307,7 +311,7 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
                 jarvis.ask(text) { kind, t -> runOnUiThread {
                     if (askThread !== me) return@runOnUiThread
                     when (kind) {
-                        "say" -> { answer = t; if (t.isNotEmpty()) { mood = Mood.Speaking; speakDone(t, final = false) } }
+                        "say" -> { answer = t; if (t.isNotEmpty() && !textMode) { mood = Mood.Speaking; speakDone(t, final = false) } }
                         "tool" -> {
                             val name = t.substringBefore(' ')
                             step = toolLabel(name)
@@ -329,8 +333,7 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
                 step = ""
                 if (reply == null) { mood = Mood.Idle; return@runOnUiThread }
                 answer = reply.ifBlank { getString(R.string.memory_screen_ready) }
-                mood = Mood.Speaking
-                speakDone(answer, final = true)
+                if (textMode) mood = Mood.Idle else { mood = Mood.Speaking; speakDone(answer, final = true) }
             }
         }
         askThread = t
@@ -344,6 +347,7 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
      * Only the clean spoken text reaches here (no code, JSON or markup).
      */
     private fun speakDone(text: String, final: Boolean) {
+        if (textMode) { if (final) mood = Mood.Idle; return }
         if (text.length < spoken || (spoken > 0 && !text.startsWith(answerSpokenPrefix))) {
             if (!final) return
             if (spoken == 0) { tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis"); spoken = text.length; answerSpokenPrefix = text }
@@ -476,7 +480,7 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
             Text(java.text.SimpleDateFormat(getString(R.string.clock_date_format), java.util.Locale.getDefault()).format(d), color = Hud.Dim, fontSize = 8.sp)
         }
         Light(mood, Modifier.align(Alignment.Center).padding(top = 6.dp).size(92.dp))
-        Text(if (mood == Mood.Thinking) getString(R.string.memory_thinking) else getString(R.string.hint_tap_to_talk),
+        Text(if (mood == Mood.Thinking) getString(R.string.memory_thinking) else getString(if (textMode) R.string.hint_tap_to_type else R.string.hint_tap_to_talk),
             color = if (mood == Mood.Thinking) Hud.Cyan else Hud.Dim, fontSize = 9.sp,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 44.dp))
         if (mood == Mood.Idle) HudRoundButton(Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp), Glyph.Gear, size = 26.dp) { showMenu = true }
@@ -655,6 +659,11 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
             PanelTitle(stringResource(R.string.memory_menu))
             MenuRow(stringResource(R.string.memory_sessions), jarvis.sessionTitle.ifEmpty { stringResource(R.string.memory_session_untitled) }) { close(); showSessions = true }
             MenuRow(stringResource(R.string.memory_settings), jarvis.model()) { close(); showSettings = true }
+            MenuRow(stringResource(R.string.text_mode), stringResource(if (textMode) R.string.text_mode_on else R.string.text_mode_off)) {
+                textMode = !textMode
+                getSharedPreferences("memory", 0).edit().putBoolean("textMode", textMode).apply()
+                if (textMode) { tts?.stop(); recognizer?.cancel(); if (mood == Mood.Speaking || mood == Mood.Listening) mood = Mood.Idle }
+            }
             val servers = remember { jarvis.mcp.list() }
             var toolCount = 0
             for (i in 0 until servers.length()) toolCount += maxOf(0, servers.getJSONObject(i).optInt("tools"))
@@ -775,7 +784,7 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
     private fun Typing(close: () -> Unit) {
         var text by remember { mutableStateOf("") }
         Panel {
-            PanelTitle(stringResource(R.string.memory_type))
+            PanelTitle(stringResource(if (textMode) R.string.text_mode_input else R.string.memory_type))
             OutlinedTextField(text, { text = it }, colors = hudField(), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth(), maxLines = 4)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 HudButton(stringResource(R.string.memory_cancel), false, close)

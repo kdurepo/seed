@@ -240,6 +240,7 @@ class MemoryPreviewTest {
         settle()
         val a = rule.activity
         val j = Jarvis.get(a)
+        a.textMode = true; settle(); shot("17-text-mode-launch"); a.textMode = false
         fun lbl(id: Int, vararg f: Any) = a.getString(id, *f).removeSuffix(a.getString(R.string.plan_busy_suffix))
         showOnScreen(JSONArray().put(msg("createSurface", JSONObject().put("surfaceId", "main").put("catalogId", JarvisCatalog.ID))).put(msg("updateComponents", JSONObject().put("surfaceId", "main").put("components", JSONArray().put(c("root", "Text", "text" to ""))))))
 
@@ -248,6 +249,10 @@ class MemoryPreviewTest {
         assertEquals(3, j.mcp.add("seed", srv.url("/mcp").toString(), "token"))
         a.showMenu = true; settle(); settle(); shot("10-menu-mcp"); a.showMenu = false
         a.showMcp = true; settle(); settle(); shot("11-mcp-panel"); a.showMcp = false; settle()
+        a.textMode = true
+        a.showMenu = true; settle(); settle(); shot("16-menu-text-mode"); a.showMenu = false; settle()
+        a.showTyping = true; settle(); settle(); shot("18-text-mode-input"); a.showTyping = false
+        a.textMode = false; settle()
 
         // 1. KCL as a virtual sensor
         scene(a, "12-kcl", "회로에서 안 잰 전류 계산해 줘",

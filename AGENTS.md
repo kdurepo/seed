@@ -197,6 +197,7 @@ done   # add .exe for windows
 | 4.2.1-mcp | Scenario previews (MemoryPreviewTest.scenarios: MCP menu/panel against a MockWebServer MCP, KCL virtual sensor, Kirchhoff–Helmholtz, Kalman fusion, MCP tool request). Fixes: the plan view now replaces the previous screen while a new request runs; Stat/Gauge text shrinks to fit side by side; chart titles no longer upper-cased. |
 | 4.2.2-round | Round-screen fit: the answer/screen scroll area fades content out from 82% of the radius (radial DstIn mask) instead of letting the rim cut it, side margins 30dp, bottom padding 64dp so the last row scrolls to the middle. |
 | 4.2.3-plain | System prompt STYLE rule (user: no needless words like 가상): speak only the answer (result, number, unit, one reason if it matters); no method/tool/source/pack names, filler or preambles; plain noun labels on screen. |
+| 4.3-text | Text mode switch in the menu (prefs "textMode"): tapping the light opens the input panel, answers are shown without TTS, hint reads 눌러서 입력하기. |
 | 3.1-hud | sci-fi HUD look for the dynamic UI: Jarvis core rings, bezel gauge backdrop, holographic MakeHuman wireframe for Body3D, HUD Card/Button/Text/Divider/Row in the A2UI catalog |
 | 3.0-memory | launch screen is only Jarvis's light + AI settings; every screen generated at run time with A2UI; knowledge nodes as JSON; general tools (sensors, web, maths, memory, nodes, 3D body) |
 | 2.7.2 | reach synergies (whole body follows the wrist), world-frame arm compensation, ECG EMG/wander motion cues, reconstruction front, card swipe hints |

@@ -297,6 +297,11 @@ Rules: reply in Korean, in one to three short spoken sentences without Markdown,
     <string name="memory_listening">듣고 있어요</string>
     <string name="memory_thinking">생각 중</string>
     <string name="hint_tap_to_talk">눌러서 말하기</string>
+    <string name="hint_tap_to_type">눌러서 입력하기</string>
+    <string name="text_mode">텍스트 모드</string>
+    <string name="text_mode_input">질문</string>
+    <string name="text_mode_on">켜짐 · 입력하고 소리 없이 답</string>
+    <string name="text_mode_off">꺼짐 · 말하고 소리로 답</string>
     <string name="tool_location_get">위치 확인 중</string>
     <string name="tool_image_analyze">이미지 분석 중</string>
     <string name="image_analyze_prompt">이 이미지를 보고 답해 줘: %1$s. 보이는 것만 근거로, 대략의 비율이나 개수와 위치(위/아래/왼쪽/오른쪽)를 짧게 한국어로.</string>
