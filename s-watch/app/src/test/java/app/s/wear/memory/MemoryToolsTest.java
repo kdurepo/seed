@@ -42,4 +42,12 @@ public class MemoryToolsTest {
         assertTrue(new String(Files.readAllBytes(f.toPath()), "UTF-8").contains("Faraday"));
         f.delete();
     }
+
+    @Test public void splitsSpokenAnswerFromScreenBlock() throws Exception {
+        String t = "심박은 **72** bpm이에요.\n```a2ui\n[{\"version\":\"v0.9\",\"createSurface\":{\"surfaceId\":\"main\",\"catalogId\":\"s://jarvis/catalog/v1\"}}]\n```";
+        app.s.wear.Jarvis.Reply r = app.s.wear.Jarvis.parse(t);
+        assertEquals("심박은 72 bpm이에요.", r.say);
+        assertEquals(1, r.ui.length());
+        assertNull(app.s.wear.Jarvis.parse("안녕하세요").ui);
+    }
 }

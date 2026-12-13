@@ -23,6 +23,8 @@ import java.util.Locale;
  * and the LLM composes a method for each request, checks it, and draws the result as an A2UI screen.
  */
 public final class Jarvis {
+    static final int MAX_ROUNDS = 6;
+    static final int TOOL_TIMEOUT_S = 40;
     /** The dynamic screen. {@link #show} returns null when every message was accepted, else the renderer's error for self-correction. */
     public interface Screen {
         String show(JSONArray a2uiMessages);
@@ -157,28 +159,37 @@ public final class Jarvis {
     }
 
 
+    static final java.util.Set<String> SEED_FAST = new java.util.HashSet<>(java.util.Arrays.asList("seed_remember", "seed_recall", "seed_skill_list", "seed_skill_run", "seed_skill_register", "seed_compute"));
+    static final java.util.Set<String> NODE_TOOLS = new java.util.HashSet<>(java.util.Arrays.asList("list_nodes", "send_task", "node_tool", "task_status", "stop_task"));
+    private volatile JSONArray toolCache;
+    private volatile boolean toolCacheNodes;
+
+    /** Compact tool list: the screen is part of the reply, so no show_ui round trip; node tools only when a node is approved. */
     JSONArray tools() throws Exception {
+        boolean nodes = hub.hasNodes();
+        JSONArray cached = toolCache;
+        if (cached != null && toolCacheNodes == nodes) return cached;
         JSONArray a = new JSONArray();
         JSONObject any = new JSONObject().put("type", "object");
         JSONObject strs = new JSONObject().put("type", "array").put("items", new JSONObject().put("type", "string"));
         JSONObject nums = new JSONObject().put("type", "array").put("items", new JSONObject().put("type", "number"));
-        a.put(Hub.fn("show_ui", "Draw or update the watch screen with A2UI v0.9 messages (createSurface, updateComponents, updateDataModel, deleteSurface). Returns ok or the renderer error to fix.",
-                new JSONObject().put("messages", new JSONObject().put("type", "array").put("items", any)), "messages"));
-        a.put(Hub.fn("ui_catalog", "Full JSON schema of the components the screen can draw (basic A2UI catalog plus Chart and Body3D).", new JSONObject()));
-        a.put(Hub.fn("knowledge_search", "Find knowledge nodes (laws, equations, learning methods, limits, matching sensors and libraries) for a problem.", new JSONObject().put("query", Hub.str("problem or topic words, English works best")), "query"));
-        a.put(Hub.fn("knowledge_list", "List every knowledge node name and category.", new JSONObject()));
-        a.put(Hub.fn("knowledge_add", "Store a new knowledge node spec (name, category, equation, assumptions, variables, limits, ...). Use it after learning something reusable.", new JSONObject().put("node", any), "node"));
-        a.put(Hub.fn("sensors_list", "List the sensors this watch has right now, plus battery.", new JSONObject()));
-        a.put(Hub.fn("sensors_read", "Sample chosen sensors together for a window and get per-axis statistics, dominant frequency and a short series.",
+        a.put(Hub.fn("knowledge_search", "More knowledge nodes for a problem (the best ones are already in the context).", new JSONObject().put("query", Hub.str("topic words")), "query"));
+        a.put(Hub.fn("knowledge_add", "Store a new reusable knowledge node spec (name, category, equation, assumptions, variables, limits).", new JSONObject().put("node", any), "node"));
+        a.put(Hub.fn("sensors_read", "Sample sensors together for a window (ids from the context). Returns statistics, dominant frequency and a short series.",
                 new JSONObject().put("sensors", strs).put("seconds", new JSONObject().put("type", "number")), "sensors"));
-        a.put(Hub.fn("open_body_hud", "Open the full-screen 3D body HUD with the measured ECG/PPG/IMU pipeline and whole-body reconstruction. layer: 0 body, 1 electric, 2 pulse, 3 confidence, 4 PINN.", new JSONObject().put("layer", new JSONObject().put("type", "integer"))));
+        a.put(Hub.fn("open_body_hud", "Open the full-screen 3D body HUD with the ECG/PPG/IMU pipeline. layer 0 body, 1 electric, 2 pulse, 3 confidence, 4 PINN.", new JSONObject().put("layer", new JSONObject().put("type", "integer"))));
         a.put(Hub.fn("web_search", "Search the web.", new JSONObject().put("query", Hub.str("search words")), "query"));
-        a.put(Hub.fn("web_fetch", "Read the text of a web page (https).", new JSONObject().put("url", Hub.str("https URL")), "url"));
-        a.put(Hub.fn("math_eval", "Evaluate maths expressions in order; 'name = expr' assigns. Functions: sin cos tan asin acos atan exp ln log log10 sqrt abs pow hypot min max floor ceil round, constants pi e.",
+        a.put(Hub.fn("web_fetch", "Read a web page (https).", new JSONObject().put("url", Hub.str("https URL")), "url"));
+        a.put(Hub.fn("math_eval", "Evaluate expressions in order; 'name = expr' assigns. sin cos tan asin acos atan exp ln log log10 sqrt abs pow hypot min max floor ceil round, pi e.",
                 new JSONObject().put("expressions", strs).put("variables", any), "expressions"));
-        a.put(Hub.fn("series_analyze", "Mean, std, min, max and dominant frequency of a numeric series.", new JSONObject().put("values", nums).put("rate_hz", new JSONObject().put("type", "number")), "values"));
+        a.put(Hub.fn("series_analyze", "Mean, std, min, max and dominant frequency of a series.", new JSONObject().put("values", nums).put("rate_hz", new JSONObject().put("type", "number")), "values"));
         JSONArray m = hub.masterTools();
-        for (int i = 0; i < m.length(); i++) a.put(m.get(i));
+        for (int i = 0; i < m.length(); i++) {
+            JSONObject t = m.getJSONObject(i);
+            String n = t.getJSONObject("function").getString("name");
+            if (SEED_FAST.contains(n) || (nodes && NODE_TOOLS.contains(n))) a.put(t);
+        }
+        toolCache = a; toolCacheNodes = nodes;
         return a;
     }
 
@@ -212,16 +223,116 @@ public final class Jarvis {
         return ctx.getString(R.string.memory_system) + "\n" + ctx.getString(R.string.memory_context, now, knowledge.size(), sessionTitle);
     }
 
-    /** One user turn (speech, typing or a UI event). Blocking; call from a worker thread. */
+    private volatile String sensorBrief;
+
+    /** Sensor ids, fetched once per process: saves a sensors_list round trip on every request. */
+    String sensorBrief() {
+        String b = sensorBrief;
+        if (b != null) return b;
+        try {
+            JSONObject l = sensors.list();
+            StringBuilder sb = new StringBuilder();
+            JSONArray a = l.getJSONArray("sensors");
+            for (int i = 0; i < a.length(); i++) { if (i > 0) sb.append(", "); sb.append(a.getJSONObject(i).optString("id")); }
+            sb.append(" | battery ").append(l.optInt("battery_percent", -1)).append('%');
+            b = sb.toString();
+        } catch (Exception e) { b = ""; }
+        sensorBrief = b;
+        return b;
+    }
+
+    /** Spoken text and the A2UI messages of one reply. */
+    public static final class Reply {
+        public final String say; public final JSONArray ui;
+        Reply(String say, JSONArray ui) { this.say = say; this.ui = ui; }
+    }
+
+    static final java.util.regex.Pattern UI_BLOCK = java.util.regex.Pattern.compile("```(?:a2ui|json)?\\s*(\\[[\\s\\S]*?\\])\\s*```");
+
+    /** Splits a model reply into the spoken part and the fenced A2UI block. */
+    public static Reply parse(String text) {
+        if (text == null) return new Reply("", null);
+        java.util.regex.Matcher m = UI_BLOCK.matcher(text);
+        JSONArray ui = null;
+        String say = text;
+        if (m.find()) {
+            try { ui = new JSONArray(m.group(1)); say = (text.substring(0, m.start()) + text.substring(m.end())).trim(); } catch (Exception ignored) {}
+        }
+        return new Reply(say.replaceAll("[*#`]", "").trim(), ui);
+    }
+
+    /**
+     * One user turn (speech, typing or a UI event). Blocking; call from a worker thread.
+     * Fast path: relevant knowledge and the sensor list go into the first request, tool calls of one round run
+     * in parallel, and the screen arrives inside the final reply, so a plain question is a single round trip.
+     */
     public String ask(String text, Agent.Progress p) throws Exception {
         Llm l = hub.llm;
         if (l == null || !l.ready()) throw new IllegalStateException(ctx.getString(R.string.memory_need_llm));
-        JSONArray hist = new JSONArray();
-        synchronized (history) { for (int i = Math.max(0, history.length() - 16); i < history.length(); i++) hist.put(history.get(i)); }
-        String answer = Agent.run(l::chat, system(), hist, text, new Agent.Tools() {
-            public JSONArray specs() throws Exception { return tools(); }
-            public JSONObject run(String name, JSONObject args) throws Exception { return Jarvis.this.run(name, args); }
-        }, p, 12);
+        JSONArray messages = new JSONArray();
+        StringBuilder sys = new StringBuilder(system());
+        sys.append("\nSensors: ").append(sensorBrief());
+        try {
+            JSONArray kn = knowledge.search(text, 3);
+            sys.append("\nRelevant knowledge nodes: ");
+            for (int i = 0; i < kn.length(); i++) { JSONObject k = new JSONObject(kn.getJSONObject(i).toString()); k.remove("source"); sys.append(k.toString()); }
+        } catch (Exception ignored) {}
+        messages.put(new JSONObject().put("role", "system").put("content", sys.toString()));
+        synchronized (history) { for (int i = Math.max(0, history.length() - 12); i < history.length(); i++) messages.put(history.get(i)); }
+        messages.put(new JSONObject().put("role", "user").put("content", text));
+        JSONArray specs = tools();
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(4);
+        String answer = null;
+        boolean uiRetried = false;
+        try {
+            for (int round = 0; round < MAX_ROUNDS && answer == null; round++) {
+                if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
+                JSONObject reply = l.chat(messages, round == MAX_ROUNDS - 1 ? null : specs);
+                JSONArray calls = reply.optJSONArray("tool_calls");
+                String content = reply.optString("content", "");
+                if (content.equals("null")) content = "";
+                if (calls == null || calls.length() == 0) {
+                    Reply r = parse(content);
+                    Screen s = screen;
+                    if (r.ui != null && s != null) {
+                        if (p != null) p.step("tool", "show_ui");
+                        String err = s.show(r.ui);
+                        if (err == null) logScreen(r.ui);
+                        else if (!uiRetried) {
+                            uiRetried = true;
+                            messages.put(new JSONObject().put("role", "assistant").put("content", content));
+                            messages.put(new JSONObject().put("role", "user").put("content", "Renderer error, send the corrected reply: " + err));
+                            continue;
+                        }
+                    }
+                    answer = r.say;
+                    break;
+                }
+                messages.put(reply);
+                java.util.List<java.util.concurrent.Future<JSONObject>> futures = new java.util.ArrayList<>();
+                int n = Math.min(calls.length(), 6);
+                for (int i = 0; i < n; i++) {
+                    JSONObject fn = calls.getJSONObject(i).getJSONObject("function");
+                    final String name = fn.getString("name");
+                    JSONObject a0;
+                    try { a0 = new JSONObject(fn.optString("arguments", "{}").isEmpty() ? "{}" : fn.optString("arguments", "{}")); } catch (Exception e) { a0 = new JSONObject(); }
+                    final JSONObject args = a0;
+                    if (p != null) p.step("tool", name);
+                    futures.add(pool.submit(() -> {
+                        try { return run(name, args); }
+                        catch (Exception e) { return new JSONObject().put("error", String.valueOf(e.getMessage())); }
+                    }));
+                }
+                for (int i = 0; i < n; i++) {
+                    JSONObject result;
+                    try { result = futures.get(i).get(TOOL_TIMEOUT_S, java.util.concurrent.TimeUnit.SECONDS); }
+                    catch (java.util.concurrent.TimeoutException e) { futures.get(i).cancel(true); result = new JSONObject().put("error", "timeout"); }
+                    JSONObject call = calls.getJSONObject(i);
+                    messages.put(new JSONObject().put("role", "tool").put("tool_call_id", call.optString("id", "call" + i)).put("content", Hub.clip(result.toString(), 6000)));
+                }
+            }
+        } finally { pool.shutdownNow(); }
+        if (answer == null) answer = Agent.limitText;
         synchronized (history) {
             history.put(new JSONObject().put("role", "user").put("content", text)).put(new JSONObject().put("role", "assistant").put("content", answer));
             while (history.length() > 40) history.remove(0);

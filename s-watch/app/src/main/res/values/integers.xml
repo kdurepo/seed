@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Memory UI is laid out for a 225 dp round face and scaled to the real window. -->
+    <integer name="ui_design_dp">225</integer>
+    <integer name="ui_scale_min_pct">80</integer>
+    <integer name="ui_scale_max_pct">135</integer>
+</resources>

@@ -187,6 +187,7 @@ done   # add .exe for windows
 | 2.7 | core sensors only + Kirchhoff/math channels (head potential/EEG, chest potential, MMG, HRV, SpO2), body tap, all strings in resources, no hedging labels, start notice |
 | 2.7.1 | MakeHuman CC0 display mesh with scan wireframe, 2-bone skinning |
 | 3.2-sessions | no hard-coded UI text or colours (strings.xml, colors.xml), stop button for listen/think/speak, Gauge and Stat components and richer Chart, persisted sessions (new, list, resume with screens, delete); release built without R8 after the 3.1 launch failure, plus crash-safe screen |
+| 3.3-fast | one round trip for most answers: spoken text plus a fenced ```a2ui``` block in the same reply (Jarvis.parse), live sensors and top-3 knowledge nodes put in the first message, compact tool list, tools run in parallel (40 s cap, 6 rounds max); whole UI scaled to the real window from a 225 dp design (res/values/integers.xml), spoken answer shown above the cards |
 | 3.1-hud | sci-fi HUD look for the dynamic UI: Jarvis core rings, bezel gauge backdrop, holographic MakeHuman wireframe for Body3D, HUD Card/Button/Text/Divider/Row in the A2UI catalog |
 | 3.0-memory | launch screen is only Jarvis's light + AI settings; every screen generated at run time with A2UI; knowledge nodes as JSON; general tools (sensors, web, maths, memory, nodes, 3D body) |
 | 2.7.2 | reach synergies (whole body follows the wrist), world-frame arm compensation, ECG EMG/wander motion cues, reconstruction front, card swipe hints |

@@ -188,7 +188,7 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
             prefs.edit().putBoolean("notice", true).apply()
             android.app.AlertDialog.Builder(this).setMessage(R.string.start_notice).setPositiveButton(R.string.ok, null).show()
         }
-        setContent { Root() }
+        setContent { Scaled { Root() } }
     }
 
     override fun onDestroy() {
@@ -327,6 +327,21 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
 
     // ---------- UI ----------
 
+    /** Scale the whole UI to the real window: layouts are designed for a 225 dp round face. */
+    @Composable
+    private fun Scaled(content: @Composable () -> Unit) {
+        val d = androidx.compose.ui.platform.LocalDensity.current
+        val cfg = androidx.compose.ui.platform.LocalConfiguration.current
+        val minDp = minOf(cfg.screenWidthDp, cfg.screenHeightDp).toFloat().coerceAtLeast(1f)
+        val base = resources.getInteger(R.integer.ui_design_dp).toFloat()
+        val lo = resources.getInteger(R.integer.ui_scale_min_pct) / 100f
+        val hi = resources.getInteger(R.integer.ui_scale_max_pct) / 100f
+        val f = (minDp / base).coerceIn(lo, hi)
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density * f, d.fontScale.coerceAtMost(1.15f)),
+            content = content)
+    }
+
     @Composable
     private fun Root() {
         MaterialTheme(colorScheme = darkColorScheme(primary = Hud.Cyan, onPrimary = Hud.Navy, secondary = Hud.Magenta, background = Hud.Navy,
@@ -342,16 +357,17 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
                     else HudRoundButton(Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp), Glyph.Stop, Hud.Magenta) { stopAll() }
                 } else {
                     Column(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 30.dp, vertical = 16.dp),
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, top = 18.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Light(mood, Modifier.size(70.dp))
+                        Light(mood, Modifier.size(56.dp))
                         if (step.isNotEmpty()) Text(step, color = Hud.Magenta, fontSize = 9.sp, letterSpacing = 2.sp, maxLines = 1)
+                        if (answer.isNotEmpty()) Bubble(answer, Modifier.padding(horizontal = 4.dp))
                         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Hud.Cyan) {
-                            surfaces.forEach { s -> A2uiSurface(s, Modifier.fillMaxWidth().padding(vertical = 4.dp), transitionSpec = null) }
+                            surfaces.forEach { s -> A2uiSurface(s, Modifier.fillMaxWidth(), transitionSpec = null) }
                         }
-                        if (answer.isNotEmpty()) Bubble(answer, Modifier.padding(top = 8.dp))
-                        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             if (mood != Mood.Idle) HudRoundButton(Modifier, Glyph.Stop, Hud.Magenta, 38.dp) { stopAll() }
                             HudRoundButton(Modifier, Glyph.Close, Hud.Cyan, 38.dp) { clearScreens(surfaces) }
                             HudRoundButton(Modifier, Glyph.Gear, Hud.Cyan, 38.dp) { showMenu = true }
