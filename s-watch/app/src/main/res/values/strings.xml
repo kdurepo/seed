@@ -339,7 +339,7 @@ Rules: reply in Korean, in one to three short spoken sentences without Markdown,
     <string name="sensor_hub_note">ECG, PPG(초록/적외선/적색)와 전신 복원은 open_body_hud와 Samsung Health Sensor SDK 경로로 볼 수 있다</string>
     <string name="tool_show_ui">화면 그리는 중</string>
     <string name="tool_ui_catalog">화면 부품 확인</string>
-    <string name="tool_knowledge_search">지식 찾는 중</string>
+    <string name="tool_knowledge_search">지식 검색 중</string>
     <string name="tool_knowledge_list">지식 목록</string>
     <string name="tool_knowledge_add">새 지식 저장</string>
     <string name="tool_sensors_list">센서 확인</string>

@@ -21,6 +21,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 
 /**
  * Renders the real MemoryActivity off-device (Robolectric native graphics) on a 450 px round watch
@@ -179,5 +183,125 @@ class MemoryPreviewTest {
         // A renderer error goes back to Jarvis for self-correction.
         val bad = rule.activity.show(JSONArray().put(msg("updateComponents", JSONObject().put("surfaceId", "nope").put("components", JSONArray().put(c("root", "Text", "text" to "x"))))))
         println("renderer feedback for a bad message: $bad")
+    }
+
+    /** A minimal Streamable-HTTP MCP server with three tools, standing in for the user's own server. */
+    private fun fakeMcp(): MockWebServer {
+        val srv = MockWebServer()
+        srv.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                if (request.method != "POST") return MockResponse().setResponseCode(405)
+                val req = JSONObject(request.body.readUtf8())
+                if (!req.has("id")) return MockResponse().setResponseCode(202)
+                val schema = JSONObject().put("type", "object").put("properties", JSONObject().put("goal", JSONObject().put("type", "string")))
+                val result = when (req.getString("method")) {
+                    "initialize" -> JSONObject().put("protocolVersion", req.getJSONObject("params").getString("protocolVersion"))
+                        .put("capabilities", JSONObject().put("tools", JSONObject())).put("serverInfo", JSONObject().put("name", "seed").put("version", "1"))
+                    "tools/list" -> JSONObject().put("tools", JSONArray()
+                        .put(JSONObject().put("name", "run").put("description", "Split a goal into parallel sub-agent tasks").put("inputSchema", schema))
+                        .put(JSONObject().put("name", "chart").put("description", "Chart from words").put("inputSchema", schema))
+                        .put(JSONObject().put("name", "recall").put("description", "Recall hashed memory").put("inputSchema", schema)))
+                    else -> JSONObject().put("content", JSONArray().put(JSONObject().put("type", "text").put("text", "ok")))
+                }
+                return MockResponse().setHeader("Content-Type", "application/json")
+                    .setBody(JSONObject().put("jsonrpc", "2.0").put("id", req.get("id")).put("result", result).toString())
+            }
+        }
+        srv.start()
+        return srv
+    }
+
+    private fun card(title: String, vararg body: JSONObject): JSONArray {
+        val ids = body.map { it.getString("id") }.filter { !it.startsWith("_") }
+        val list = JSONArray().put(c("root", "Card", "child" to "col")).put(c("col", "Column", "children" to JSONArray(listOf("t") + ids), "align" to "center"))
+            .put(c("t", "Text", "text" to title, "variant" to "h5"))
+        body.forEach { list.put(it.put("id", it.getString("id").removePrefix("_"))) }
+        return JSONArray().put(msg("updateComponents", JSONObject().put("surfaceId", "main").put("components", list)))
+    }
+
+    private fun scene(a: MemoryActivity, name: String, heard: String, steps: List<Pair<String, String>>, screen: JSONArray, answer: String) {
+        a.answer = ""; a.mood = Mood.Thinking; a.heard = heard
+        steps.forEachIndexed { i, (label, detail) -> a.plan.add(MemoryActivity.PlanRow("t$i", label, detail, i < steps.size - 1)) }
+        settle(450)
+        shot("$name-a-plan")
+        a.plan.clear(); a.mood = Mood.Idle; a.step = ""; a.heard = ""
+        showOnScreen(screen)
+        a.answer = answer
+        settle()
+        repeat(3) { rule.onRoot().performTouchInput { swipeDown(startY = top + 10f, endY = bottom * .9f, durationMillis = 200) }; settle(400) }
+        shot("$name-b-screen")
+        rule.onRoot().performTouchInput { swipeUp(startY = bottom * .85f, endY = top + 10f, durationMillis = 300) }
+        settle(800)
+        shot("$name-c-scrolled")
+    }
+
+    @Test fun scenarios() {
+        rule.mainClock.autoAdvance = false
+        settle()
+        val a = rule.activity
+        val j = Jarvis.get(a)
+        fun lbl(id: Int, vararg f: Any) = a.getString(id, *f).removeSuffix(a.getString(R.string.plan_busy_suffix))
+        showOnScreen(JSONArray().put(msg("createSurface", JSONObject().put("surfaceId", "main").put("catalogId", JarvisCatalog.ID))).put(msg("updateComponents", JSONObject().put("surfaceId", "main").put("components", JSONArray().put(c("root", "Text", "text" to ""))))))
+
+        // MCP: connect the user's server from the menu, then its tools are part of every request.
+        val srv = fakeMcp()
+        assertEquals(3, j.mcp.add("seed", srv.url("/mcp").toString(), "token"))
+        a.showMenu = true; settle(); settle(); shot("10-menu-mcp"); a.showMenu = false
+        a.showMcp = true; settle(); settle(); shot("11-mcp-panel"); a.showMcp = false; settle()
+
+        // 1. KCL as a virtual sensor
+        scene(a, "12-kcl", "회로에서 안 잰 전류 계산해 줘",
+            listOf(lbl(R.string.tool_knowledge_search) to "키르히호프 전류", lbl(R.string.tool_math_eval) to "ΣI = 0", a.getString(R.string.plan_build_screen) to ""),
+            card("키르히호프 전류 · 가상 센서",
+                c("eq", "Text", "text" to "ΣI = 0  →  I₃ = −(I₁ + I₂)", "variant" to "caption"),
+                c("row", "Row", "children" to arr("v", "i1"), "justify" to "spaceAround", "align" to "center"),
+                c("_v", "Stat", "value" to "3.33", "unit" to "V", "label" to "마디 전압"),
+                c("_i1", "Stat", "value" to "1.67", "unit" to "mA", "label" to "I₁ (측정)"),
+                c("row2", "Row", "children" to arr("i3", "res"), "justify" to "spaceAround", "align" to "center"),
+                c("_i3", "Stat", "value" to "−1.67", "unit" to "mA", "label" to "I₃ (가상)", "trend" to "down"),
+                c("_res", "Gauge", "value" to 100, "unit" to "%", "label" to "보존", "tone" to "green"),
+                c("src", "Text", "text" to "지식 팩: 키르히호프 전류 법칙 · 가정: 준정적", "variant" to "caption")),
+            "측정 못 한 가지 전류는 마이너스 1.67 밀리암페어예요. 전류 합이 0으로 맞아요.")
+
+        // 2. Kirchhoff–Helmholtz: field at a point nobody measured, from a ring of microphones
+        val field = JSONArray(); val near = JSONArray()
+        for (i in 0 until 40) { val x = 0.2 + i * 0.05; field.put(Math.round(1000 * Math.abs(Math.cos(18.32 * x)) / (4 * Math.PI * x)) / 1000.0); near.put(Math.round(1000 / (4 * Math.PI * x)) / 1000.0) }
+        scene(a, "13-kh", "마이크로 잰 소리로 방 가운데 소리 크기 알려 줘",
+            listOf(lbl(R.string.tool_knowledge_search) to "키르히호프-헬름홀츠", lbl(R.string.tool_sensors_read) to "마이크 5초", lbl(R.string.tool_math_eval) to "∮[G∂p/∂n − p∂G/∂n]dS", a.getString(R.string.plan_build_screen) to ""),
+            card("키르히호프-헬름홀츠 재구성",
+                c("eq", "Text", "text" to "p(r) = ∮ [G ∂p/∂n − p ∂G/∂n] dS", "variant" to "caption"),
+                c("chart", "Chart", "title" to "|p| 거리별 (1 kHz)", "values" to field, "values2" to near, "unit" to "Pa", "xLabel" to "0.2–2.2 m"),
+                c("row", "Row", "children" to arr("k", "spl"), "justify" to "spaceAround", "align" to "center"),
+                c("_k", "Stat", "value" to "18.3", "unit" to "rad/m", "label" to "파수 k"),
+                c("_spl", "Stat", "value" to "62", "unit" to "dB", "label" to "중앙 (가상)"),
+                c("conf", "Gauge", "value" to 71, "unit" to "%", "label" to "면 샘플 충분도", "tone" to "amber")),
+            "방 가운데는 약 62 데시벨로 추정돼요. 마이크 간격이 넓어서 신뢰도는 71퍼센트예요.")
+
+        // 3. Virtual sensor: Kalman fusion of PPG and ECG heart rate
+        val zPpg = JSONArray(); val est = JSONArray()
+        var x = 70.0; var p = 4.0
+        for (i in 0 until 40) { val z = 71 + 3 * Math.sin(i / 4.0) + (if (i % 7 == 0) 6 else 0) - (if (i % 5 == 0) 3 else 0); zPpg.put(z); p += 0.5; val k = p / (p + 6); x += k * (z - x); p *= (1 - k); est.put(Math.round(x * 10) / 10.0) }
+        scene(a, "14-kalman", "움직이는 중에도 심박 정확하게 보여 줘",
+            listOf(lbl(R.string.tool_sensors_read) to "PPG, ECG, 가속도", lbl(R.string.tool_knowledge_search) to "칼만 필터", lbl(R.string.tool_math_eval) to "K = P⁻/(P⁻+R)", a.getString(R.string.plan_build_screen) to ""),
+            card("가상 센서 · 심박 융합",
+                c("row", "Row", "children" to arr("hr", "conf"), "justify" to "spaceAround", "align" to "center"),
+                c("_hr", "Stat", "value" to "72 ± 1.8", "unit" to "bpm", "label" to "추정 심박"),
+                c("_conf", "Gauge", "value" to 82, "unit" to "%", "label" to "신뢰", "tone" to "green"),
+                c("chart", "Chart", "title" to "측정(PPG) vs 추정", "values" to zPpg, "values2" to est, "band" to JSONArray(listOf(68, 76)), "unit" to "bpm", "xLabel" to "40 s"),
+                c("src", "Text", "text" to "칼만 1차 · Q 0.5 · R 6 · 움직임 구간 가중치 낮춤", "variant" to "caption")),
+            "움직임 잡음을 걸러서 심박은 분당 72회 정도예요.")
+
+        // 4. MCP tool inside a request
+        val sales = JSONArray(listOf(10, 25, 18, 30, 42, 38))
+        scene(a, "15-mcp", "Seed에게 이번 달 일정 정리하고 차트로 보여 줘",
+            listOf(lbl(R.string.tool_mcp, "run") to "seed 서버 · 하위 에이전트 3개", lbl(R.string.tool_mcp, "chart") to "seed 서버", a.getString(R.string.plan_build_screen) to ""),
+            card("Seed · 이번 달 정리",
+                c("row", "Row", "children" to arr("done", "left"), "justify" to "spaceAround", "align" to "center"),
+                c("_done", "Stat", "value" to "14", "unit" to "건", "label" to "완료"),
+                c("_left", "Gauge", "value" to 64, "unit" to "%", "label" to "진행", "tone" to "cyan"),
+                c("chart", "Chart", "title" to "주별 처리량", "values" to sales, "unit" to "건", "xLabel" to "1–6주"),
+                c("src", "Text", "text" to "MCP · seed.run → seed.chart", "variant" to "caption")),
+            "이번 달 일정 22건 중 14건을 마쳤어요. 5주차가 가장 바빴어요.")
+        srv.shutdown()
     }
 }

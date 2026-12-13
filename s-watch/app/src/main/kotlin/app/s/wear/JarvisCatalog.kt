@@ -228,7 +228,7 @@ internal fun ChartView(
 ) {
     Column(modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-            if (!title.isNullOrBlank()) Text(title.uppercase(), color = Hud.Cyan, fontSize = 10.sp, letterSpacing = 1.5.sp, modifier = Modifier.weight(1f))
+            if (!title.isNullOrBlank()) Text(title, color = Hud.Cyan, fontSize = 10.sp, letterSpacing = .5.sp, lineHeight = 12.sp, maxLines = 2, modifier = Modifier.weight(1f))
             values.lastOrNull()?.let { Text((fmt(it) + " " + unit).trim(), color = Hud.White, fontSize = 13.sp) }
         }
         val all = values + values2 + (band ?: emptyList())
@@ -293,7 +293,9 @@ internal object GaugeComponent : A2uiComponent {
         val lo = properties.bind(Min)?.toFloat() ?: 0f; val hi = properties.bind(Max)?.toFloat() ?: 100f
         val frac = ((v - lo) / (hi - lo).let { if (it == 0f) 1f else it }).coerceIn(0f, 1f)
         val color = Hud.tone(properties[Tone])
-        Box(modifier.size(84.dp), contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.layout.BoxWithConstraints(modifier.size(84.dp), contentAlignment = Alignment.Center) {
+            // text scales with the ring actually given (a Row next to a Stat can squeeze it)
+            val ring = minOf(maxWidth, maxHeight).value
             Canvas(Modifier.fillMaxSize()) {
                 val sw = 5.dp.toPx(); val r = size.minDimension / 2 - sw * 1.6f
                 val tl = Offset(center.x - r, center.y - r); val sz = androidx.compose.ui.geometry.Size(r * 2, r * 2)
@@ -304,8 +306,10 @@ internal object GaugeComponent : A2uiComponent {
                 drawArc(color, 135f, 270f * frac, false, tl, sz, style = Stroke(sw, cap = androidx.compose.ui.graphics.StrokeCap.Round))
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(fmt(v) + (properties[Unit] ?: ""), color = Hud.White, fontSize = 18.sp, fontWeight = FontWeight.Light)
-                properties.bind(Label)?.let { Text(it, color = Hud.Dim, fontSize = 9.sp, maxLines = 1) }
+                val t = fmt(v) + (properties[Unit] ?: "")
+                val fit = ring * 0.5f / maxOf(3, t.length) * 1.7f
+                Text(t, color = Hud.White, fontSize = minOf(18f, fit).sp, fontWeight = FontWeight.Light, maxLines = 1, softWrap = false)
+                properties.bind(Label)?.let { Text(it, color = Hud.Dim, fontSize = minOf(9f, ring / 9f).sp, maxLines = 1) }
             }
         }
     }
@@ -328,8 +332,10 @@ internal object StatComponent : A2uiComponent {
         val color = Hud.tone(properties[Tone])
         Column(modifier.padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.Bottom) {
-                Text(v, color = Hud.White, fontSize = 28.sp, fontWeight = FontWeight.Light, lineHeight = 30.sp)
-                properties[Unit]?.let { Text(it, color = color, fontSize = 11.sp, modifier = Modifier.padding(start = 3.dp, bottom = 4.dp)) }
+                // shrink long readouts so two fit side by side on a 1.2" round screen
+                val size = when { v.length <= 3 -> 28.sp; v.length <= 5 -> 23.sp; v.length <= 8 -> 18.sp; else -> 14.sp }
+                Text(v, color = Hud.White, fontSize = size, fontWeight = FontWeight.Light, lineHeight = size * 1.08f, maxLines = 1, softWrap = false)
+                properties[Unit]?.let { Text(it, color = color, fontSize = 10.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 2.dp, bottom = 3.dp)) }
                 when (properties[Trend]) {
                     "up" -> TrendArrow(true, color); "down" -> TrendArrow(false, color); else -> {}
                 }

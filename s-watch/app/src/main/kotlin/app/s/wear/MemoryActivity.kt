@@ -415,7 +415,8 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
             val surfaces by processor.activeSurfaces.collectAsState()
             Box(Modifier.fillMaxSize().background(Hud.Navy)) {
                 HudBackdrop(mood == Mood.Thinking || mood == Mood.Listening, Modifier.fillMaxSize())
-                if (surfaces.isEmpty() && answer.isEmpty()) {
+                // the plan of a new request takes the screen until the first words of the answer arrive, even over the last screen
+                if ((surfaces.isEmpty() || (mood == Mood.Thinking && plan.isNotEmpty())) && answer.isEmpty()) {
                     when {
                         mood == Mood.Listening -> ListenView()
                         mood == Mood.Thinking && plan.isNotEmpty() -> WorkView()
