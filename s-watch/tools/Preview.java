@@ -53,8 +53,6 @@ public class Preview {
         cards.add(new Card("숨", br, "번/분", "", null, -1, 0xff7fd6ff, 1).say("후~ 1분에 " + br + "번 숨 쉬어요"));
         cards.add(new Card("나를 알아가는 중", Math.round(100 * r.personal.progress()) + "", "%", "", null, r.personal.progress(), 0xff5cf2c8, 3).say("당신 몸을 " + Math.round(100 * r.personal.progress()) + "% 알게 됐어요"));
         synchronized (r.pinn) { cards.add(new Card("AI 공부", Math.round(100 * r.pinn.quality()) + "", "%", "", null, r.pinn.quality(), 0xffa98bff, 4).say("AI가 열심히 배우는 중이에요")); }
-        double[] temp = new double[120]; for (int i = 0; i < 120; i++) temp[i] = 33.4 + .05 * Math.sin(i / 9.0) + .002 * i;
-        cards.add(new Card("피부 온도", "33.6", "", null, temp, -1, 0xff8fb8c8, -1).say("피부 온도 보는 중"));
         System.out.println("cards " + cards.size() + " vcg " + (s.vcgLoop != null) + " resp " + r.personal.respRate + " pinn " + r.pinn.steps);
         String mode = a.length > 2 ? a[2] : "stills";
         if (mode.equals("motion")) { motion(r, cards, out); return; }
@@ -188,7 +186,6 @@ public class Preview {
         brackets(g, cx - tw / 2, top, cx + tw / 2, top + chh, s * .018f, LAYER_COLOR[layer], 1.6f);
         circle(g, cx - tw / 2 + s * .026f, top + chh / 2, s * .009f, LAYER_COLOR[layer]);
         text(g, chip, cx + s * .012f, top + chh / 2 + s * .013f, s * .036f, 0xffe8f8ff, true);
-        text(g, "추정치 · 의료기기 아님", cx, h * .108f, s * .025f, 0x99a8c8e0, false);
         button(g, w * .22f, h * .26f, s * .058f, 3, layer);
         button(g, w * .78f, h * .26f, s * .058f, 0, layer);
         button(g, w * .09f, h * .5f, s * .05f, 1, layer);
@@ -259,6 +256,12 @@ public class Preview {
         return col;
     }
 
+    static RenderMesh RM; static int[] MAP;
+    static RenderMesh renderMesh(Reconstruction r) throws RuntimeException {
+        if (RM == null) try (java.io.InputStream in = new java.io.FileInputStream(System.getProperty("mesh", "src/main/assets/body_mh.bin"))) { RM = new RenderMesh(in); MAP = RM.mapTo(r.mesh); } catch (Exception e) { throw new RuntimeException(e); }
+        return RM;
+    }
+
     static BufferedImage body(Reconstruction r, long now, int layer, double ang) {
         float[] f = new float[r.nv], c = new float[r.nv]; int mode = r.frame(now, layer, f, c);
         float[] bones = new float[22 * 16]; double[][] rots = r.pose.rotations(POSE_NOW > 0 ? POSE_NOW : now); PoseEstimator.skin(rots, r.pose.rootOffset(), bones);
@@ -277,12 +280,15 @@ public class Preview {
         double dist = 7.7, el = .10, tx = 0, ty = .64; double ex = tx + dist * Math.sin(ang) * Math.cos(el), ey = ty + dist * Math.sin(el), ez = dist * Math.cos(ang) * Math.cos(el);
         double[] fw = {tx - ex, ty - ey, -ez}; double l = Lin.norm(fw); for (int i = 0; i < 3; i++) fw[i] /= l; double[] rt = BodyMesh.cross(fw, new double[]{0, 1, 0}); l = Lin.norm(rt); for (int i = 0; i < 3; i++) rt[i] /= l; double[] up = BodyMesh.cross(rt, fw);
         double focal = 1 / Math.tan(Math.toRadians(14));
-        int nv = r.nv; double[][] P = new double[nv][], N = new double[nv][], S = new double[nv][], R = new double[nv][];
-        for (int v = 0; v < nv; v++) { int b = (int) r.mesh.bone[v]; int o = b * 16; double[] p = r.mesh.vertex(v), q = r.mesh.normalAt(v); R[v] = p; p = headScale(p, b);
-            P[v] = new double[]{bones[o] * p[0] + bones[o + 4] * p[1] + bones[o + 8] * p[2] + bones[o + 12], bones[o + 1] * p[0] + bones[o + 5] * p[1] + bones[o + 9] * p[2] + bones[o + 13], bones[o + 2] * p[0] + bones[o + 6] * p[1] + bones[o + 10] * p[2] + bones[o + 14]};
-            N[v] = new double[]{bones[o] * q[0] + bones[o + 4] * q[1] + bones[o + 8] * q[2], bones[o + 1] * q[0] + bones[o + 5] * q[1] + bones[o + 9] * q[2], bones[o + 2] * q[0] + bones[o + 6] * q[1] + bones[o + 10] * q[2]};
+        RenderMesh rm = renderMesh(r); int nv = rm.vertices; double[][] P = new double[nv][], N = new double[nv][], S = new double[nv][];
+        float[] f2 = new float[nv], c2 = new float[nv]; for (int v = 0; v < nv; v++) { f2[v] = f[MAP[v]]; c2[v] = c[MAP[v]]; } f = f2; c = c2;
+        for (int v = 0; v < nv; v++) { int k = v * RenderMesh.STRIDE; int b1 = (int) rm.vertex[k + 6], b2 = (int) rm.vertex[k + 7]; double w = rm.vertex[k + 8];
+            double[] p = {rm.vertex[k], rm.vertex[k + 1], rm.vertex[k + 2]}, q = {rm.vertex[k + 3], rm.vertex[k + 4], rm.vertex[k + 5]};
+            P[v] = new double[3]; N[v] = new double[3];
+            for (int s2 = 0; s2 < 2; s2++) { int o = (s2 == 0 ? b1 : b2) * 16; double ww = s2 == 0 ? w : 1 - w; if (ww <= 0) continue;
+                for (int i2 = 0; i2 < 3; i2++) { P[v][i2] += ww * (bones[o + i2] * p[0] + bones[o + 4 + i2] * p[1] + bones[o + 8 + i2] * p[2] + bones[o + 12 + i2]); N[v][i2] += ww * (bones[o + i2] * q[0] + bones[o + 4 + i2] * q[1] + bones[o + 8 + i2] * q[2]); } }
             double[] d = {P[v][0] - ex, P[v][1] - ey, P[v][2] - ez}; double zc = Lin.dot(d, fw); S[v] = new double[]{W / 2.0 + Lin.dot(d, rt) / zc * focal * H / 2, H / 2.0 - Lin.dot(d, up) / zc * focal * H / 2, zc}; }
-        short[] idx = r.mesh.index;
+        short[] idx = rm.tri;
         for (int k = 0; k < idx.length; k += 3) { int a = idx[k] & 0xffff, b = idx[k + 1] & 0xffff, cc = idx[k + 2] & 0xffff; double[] A = S[a], B = S[b], C = S[cc];
             int x0 = (int) Math.max(0, Math.floor(Math.min(A[0], Math.min(B[0], C[0])))), x1 = (int) Math.min(W - 1, Math.ceil(Math.max(A[0], Math.max(B[0], C[0])))), y0 = (int) Math.max(0, Math.floor(Math.min(A[1], Math.min(B[1], C[1])))), y1 = (int) Math.min(H - 1, Math.ceil(Math.max(A[1], Math.max(B[1], C[1]))));
             double den = (B[1] - C[1]) * (A[0] - C[0]) + (C[0] - B[0]) * (A[1] - C[1]); if (Math.abs(den) < 1e-12) continue;
@@ -296,14 +302,24 @@ public class Preview {
                 else if (mode == 2) { double tq = cl(fv * .5 + .5); fc = mix(new double[]{.35, .08, .16}, new double[]{1, .33, .33}, tq); for (int i = 0; i < 3; i++) fc[i] += new double[]{.4, .32, .18}[i] * Math.pow(tq, 4); amt = cv; }
                 else if (mode == 3) { fc = mix(mix(new double[]{.33, .34, .42}, new double[]{.98, .78, .3}, cl(fv * 2)), new double[]{.2, .92, .72}, cl(fv * 2 - 1)); amt = 1; }
                 double[] alb = mix(base, fc, cl(amt) * (holo ? .35 : .95));
-                double[] rp = {w0 * R[a][0] + w1 * R[b][0] + w2 * R[cc][0], w0 * R[a][1] + w1 * R[b][1] + w2 * R[cc][1], w0 * R[a][2] + w1 * R[b][2] + w2 * R[cc][2]};
-                alb = face(alb, rp, (int) r.mesh.bone[a], BLINK, SMILE, TALK);
                 double[] L1 = {-.45, .8, .6}; l = Lin.norm(L1); for (int i = 0; i < 3; i++) L1[i] /= l; double[] L2 = {.7, .15, -.45}; l = Lin.norm(L2); for (int i = 0; i < 3; i++) L2[i] /= l;
                 double wrap = Math.max((Lin.dot(nn, L1) + .3) / 1.3, 0), back = Math.max(Lin.dot(nn, L2), 0) * .3; double[] amb = mix(new double[]{.07, .08, .1}, new double[]{.26, .3, .34}, nn[1] * .5 + .5);
                 double[] Hh = {L1[0] + V[0], L1[1] + V[1], L1[2] + V[2]}; l = Lin.norm(Hh); for (int i = 0; i < 3; i++) Hh[i] /= l; double spec = Math.pow(Math.max(Lin.dot(nn, Hh), 0), 40) * .2; double rim = Math.pow(1 - Math.max(Lin.dot(nn, V), 0), 3);
                 double[] rim3 = {.3, .8, .9}; int rgb = 0; double fres = Math.pow(1 - Math.max(Lin.dot(nn, V), 0), 2.2), lines2 = .5 + .5 * Math.sin(wp[1] * 260), band = ss(.07, 0, Math.abs(wp[1] - ((TIME * .45) % 2.4 - .2)));
                 double[] hc = {.30, .92, 1}, sc = {.2, .8, 1}, rc = {.25, .85, 1};
                 for (int i = 0; i < 3; i++) { double cc2 = holo ? alb[i] * (.22 + .62 * wrap) + hc[i] * fres * 1.15 + sc[i] * (.06 * lines2 + .5 * band) + spec * .6 : alb[i] * (amb[i] + .78 * wrap + back) + spec + rim * rim3[i] * .4 + rim * rc[i] * .25; rgb = (rgb << 8) | (int) (255 * cl(cc2)); } img.setRGB(x, y, rgb); } }
+        // scan wireframe on top (additive, depth tested like BodyGLView's GL_LINES pass)
+        boolean holo = layer == 0; double[] lc0 = {.35, .95, 1};
+        for (int e = 0; e < rm.edge.length; e += 2) { int a = rm.edge[e] & 0xffff, b = rm.edge[e + 1] & 0xffff; double[] A = S[a], B = S[b];
+            int steps = (int) Math.max(1, Math.ceil(Math.max(Math.abs(B[0] - A[0]), Math.abs(B[1] - A[1]))));
+            double fv = .5 * (f[a] + f[b]), cv = .5 * (c[a] + c[b]); double[] lc = lc0;
+            if (!holo && mode == 2) { double tq = cl(fv * .5 + .5); lc = mix(lc0, mix(new double[]{.35, .08, .16}, new double[]{1, .33, .33}, tq), cl(cv)); }
+            else if (!holo && mode == 1) { double xx = fv * 1.4; double[] mid = {.9, .93, .95}; lc = mix(lc0, xx < 0 ? mix(mid, new double[]{.15, .45, 1}, cl(-xx)) : mix(mid, new double[]{1, .4, .22}, cl(xx)), cl(cv)); }
+            else if (!holo && mode == 3) lc = mix(lc0, mix(mix(new double[]{.33, .34, .42}, new double[]{.98, .78, .3}, cl(fv * 2)), new double[]{.2, .92, .72}, cl(fv * 2 - 1)), 1);
+            double alpha = holo ? .42 : .16;
+            for (int t = 0; t <= steps; t++) { double u = t / (double) steps; int x = (int) (A[0] + u * (B[0] - A[0])), y = (int) (A[1] + u * (B[1] - A[1])); if (x < 0 || y < 0 || x >= W || y >= H) continue;
+                double z = A[2] + u * (B[2] - A[2]); if (z > zb[y * W + x] + .02) continue; int o = img.getRGB(x, y), rgb = 0;
+                for (int i = 0; i < 3; i++) { int ch = (o >> (16 - 8 * i)) & 255; rgb = (rgb << 8) | (int) Math.min(255, ch + 255 * lc[i] * alpha); } img.setRGB(x, y, rgb); } }
         return img;
     }
 
