@@ -15,12 +15,12 @@ public class Preview {
     static double cl(double x) { return Math.max(0, Math.min(1, x)); }
     static double[] mix(double[] a, double[] b, double t) { return new double[]{a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t}; }
 
-    static class Card { String title, value, unit, sub; float[] wave; float conf; int color, layer;
+    static class Card { String line = ""; Card say(String x) { line = x; return this; } String title, value, unit, sub; float[] wave; float conf; int color, layer;
         Card(String t, String v, String u, String s, double[] w, double c, int col, int l) { title = t; value = v; unit = u; sub = s == null ? "" : s; conf = (float) c; color = col; layer = l;
             if (w != null && w.length > 120) { double[] y = new double[120]; for (int i = 0; i < 120; i++) { int a = i * w.length / 120, b = Math.max(a + 1, (i + 1) * w.length / 120); double hi = w[a], lo = w[a]; for (int k = a; k < b; k++) { hi = Math.max(hi, w[k]); lo = Math.min(lo, w[k]); } y[i] = Math.abs(hi) > Math.abs(lo) ? hi : lo; } w = y; }
             if (w != null && w.length > 1) { double lo = 1e300, hi = -1e300; for (double x : w) { lo = Math.min(lo, x); hi = Math.max(hi, x); } double d = Math.max(1e-12, hi - lo); wave = new float[w.length]; for (int i = 0; i < w.length; i++) wave[i] = (float) ((w[i] - lo) / d - .5); } } }
 
-    static final String[] LAYERS = {"전신 복원", "혈류 맥파장", "전위장 · ECG", "신뢰도 지도", "PINN 전위장"};
+    static final String[] LAYERS = {"나", "맥박", "심장", "또렷함", "AI 예측"};
     static final int[] LAYER_COLOR = {0xff8fe3d6, 0xffff7a7a, 0xffffc067, 0xff7cf0c2, 0xffb69cff};
     static Font font(float size, boolean bold) { return new Font("WenQuanYi Zen Hei", bold ? Font.BOLD : Font.PLAIN, 1).deriveFont(size); }
     static Color col(int argb) { return new Color(argb, true); }
@@ -43,25 +43,24 @@ public class Preview {
         for (int k = 0; k < 400; k++) { r.personal.observe("ECG/ECG_MV", ecg[1][k]); r.personal.observe("PPG/PPG_GREEN", ppg[1][k % 250]); }
         Reconstruction.Snapshot s = r.snapshot();
         // cards, same rules as NativeActivity.buildCards
-        List<Card> cards = new ArrayList<>(); double bpm = 72;
-        cards.add(new Card("전신 복원", Math.round(100 * r.meanConfidence(0)) + "", "%", s.fusedGain != null ? "KH + PINN" : "KH", null, r.meanConfidence(0), 0xff8fe3d6, 0));
-        double[] ecgTail = Arrays.copyOfRange(ecg[1], n - 700, n);
-        cards.add(new Card("심전도", "72", "bpm", s.vcgLoop != null ? String.format(Locale.ROOT, "QRS 축 %.0f°", s.vcgLoop.axisDeg) : "", ecgTail, s.electricMeanConf, 0xffffc067, 2));
-        cards.add(new Card("맥파", "72", "bpm", String.format(Locale.ROOT, "PWV %.1f m/s", s.pwv), Arrays.copyOfRange(ppg[1], 130, 250), s.bloodMeanConf, 0xffff7a7a, 1));
-        double[] v = new double[BodyModel.JOINTS]; for (int j = 0; j < v.length; j++) v[j] = s.estimate.gain[j];
-        cards.add(new Card("가상센서", v.length + "", "개", "관측 " + Math.round(100 * s.estimate.observedFraction) + "%", v, s.estimate.observedFraction, 0xffffd28a, 2));
-        cards.add(new Card("자세", "서 있음", "", "팔 " + Math.round(Math.toDegrees(r.pose.forearmElevation)) + "°", null, -1, 0xff9ad0ff, 0));
-        cards.add(new Card("호흡", String.format(Locale.ROOT, "%.0f", r.personal.respRate), "/분", "", null, -1, 0xff7fd6ff, 1));
-        synchronized (r.pinn) { cards.add(new Card("PINN", Math.round(100 * r.pinn.quality()) + "", "%", r.pinn.steps + " 단계", null, r.pinn.quality(), 0xffb69cff, 4)); }
-        cards.add(new Card("내 몸 학습", Math.round(100 * r.personal.progress()) + "", "%", "", null, r.personal.progress(), 0xff7cf0c2, 3));
+        List<Card> cards = new ArrayList<>(); double clear = r.meanConfidence(0);
+        cards.add(new Card("지금 내 모습", Math.round(100 * clear) + "", "%", "또렷하게 보이는 정도", null, clear, 0xff8fe3d6, 0).say(clear > .6 ? "지금 아주 잘 보여요!" : clear > .3 ? "조금씩 또렷해지고 있어요" : "나를 더 알려 줘요"));
+        cards.add(new Card("심장", "72", "bpm", "", Arrays.copyOfRange(ecg[1], n - 700, n), s.electricMeanConf, 0xffffc067, 2).say("두근두근, 1분에 72번"));
+        cards.add(new Card("맥박", "72", "bpm", "", Arrays.copyOfRange(ppg[1], 130, 250), s.bloodMeanConf, 0xffff7a7a, 1).say("손목까지 피가 잘 오고 있어요"));
+        cards.add(new Card("자세", "서 있어요", "", "", null, -1, 0xff9ad0ff, 0).say("똑바로 서 있네요"));
+        String br = String.format(Locale.ROOT, "%.0f", r.personal.respRate);
+        cards.add(new Card("숨", br, "번/분", "", null, -1, 0xff7fd6ff, 1).say("후~ 1분에 " + br + "번 숨 쉬어요"));
+        cards.add(new Card("나를 알아가는 중", Math.round(100 * r.personal.progress()) + "", "%", "", null, r.personal.progress(), 0xff7cf0c2, 3).say("당신 몸을 " + Math.round(100 * r.personal.progress()) + "% 알게 됐어요"));
+        synchronized (r.pinn) { cards.add(new Card("AI 공부", Math.round(100 * r.pinn.quality()) + "", "%", "", null, r.pinn.quality(), 0xffb69cff, 4).say("AI가 열심히 배우는 중이에요")); }
         double[] temp = new double[120]; for (int i = 0; i < 120; i++) temp[i] = 33.4 + .05 * Math.sin(i / 9.0) + .002 * i;
-        cards.add(new Card("피부 온도", "33.6", "", null, temp, -1, 0xff8fb8c8, -1));
+        cards.add(new Card("피부 온도", "33.6", "", null, temp, -1, 0xff8fb8c8, -1).say("피부 온도 보는 중"));
         System.out.println("cards " + cards.size() + " vcg " + (s.vcgLoop != null) + " resp " + r.personal.respRate + " pinn " + r.pinn.steps);
         String mode = a.length > 2 ? a[2] : "stills";
         long wall = s.wall;
         if (mode.equals("stills")) {
             for (int i = 0; i < cards.size(); i++) {
                 int layer = cards.get(i).layer < 0 ? 0 : cards.get(i).layer;
+                SAY = cards.get(i).line; TALK = 0; BLINK = 0;
                 BufferedImage img = body(r, wall + 310, layer, .35);
                 hud(img, cards, i, 0, layer, r.meanConfidence(layer));
                 ImageIO.write(round(img), "png", new File(out + String.format("/card-%02d.png", i + 1)));
@@ -70,12 +69,14 @@ public class Preview {
             int f = 0, layer = 0; double ang = .35;
             for (int i = 0; i < 8; i++) {
                 layer = cards.get(i).layer < 0 ? 0 : cards.get(i).layer;
-                for (int k = 0; k < 12; k++, f++) {
+                for (int k = 0; k < 22; k++, f++) {
+                    SAY = k < 20 ? cards.get(i).line : null; TALK = k < 9 ? .5 + .5 * Math.sin(k * 1.9) : 0; BLINK = (f % 40 == 30) ? 1 : (f % 40 == 29 || f % 40 == 31) ? .5 : 0;
                     BufferedImage img = body(r, wall + (f * 70L) % 900, layer, ang); ang += .02;
                     hud(img, cards, i, 0, layer, r.meanConfidence(layer));
                     ImageIO.write(round(img), "png", new File(out + String.format("/f%04d.png", f)));
                 }
                 for (int k = 1; k <= 5 && i < 7; k++, f++) {
+                    SAY = null; TALK = 0; BLINK = 0;
                     BufferedImage img = body(r, wall + (f * 70L) % 900, layer, ang); ang += .02;
                     hud(img, cards, i, -W * .7f * k / 5f * .9f, layer, r.meanConfidence(layer));
                     ImageIO.write(round(img), "png", new File(out + String.format("/f%04d.png", f)));
@@ -116,7 +117,6 @@ public class Preview {
         g.setColor(col(k.color, alpha * 90 / 255)); g.setStroke(new BasicStroke(1.2f)); g.draw(r);
         circle(g, left + s * .04f, top + s * .045f, s * .011f, (alpha << 24) | (k.color & 0xffffff));
         g.setFont(font(s * .034f, true)); g.setColor(col(0xbcd6d3, alpha)); g.drawString(k.title, left + s * .065f, top + s * .057f);
-        if (k.conf >= 0) { g.setFont(font(s * .03f, false)); g.setColor(col(0x7f9a9e, alpha)); String c = Math.round(k.conf * 100) + "%"; g.drawString(c, right - s * .035f - g.getFontMetrics().stringWidth(c), top + s * .057f); }
         float vx = left + s * .04f, vy = top + ch * .67f;
         g.setFont(font(s * .085f, true)); g.setColor(col(0xeefcf9, alpha)); g.drawString(k.value, vx, vy); float vw = g.getFontMetrics().stringWidth(k.value);
         g.setFont(font(s * .032f, false)); g.setColor(col(0x9fb6bf, alpha)); g.drawString(k.unit, vx + vw + s * .012f, vy);
@@ -148,11 +148,6 @@ public class Preview {
         g.setColor(col(0x99102027)); g.fill(new RoundRectangle2D.Float(cx - tw / 2, top, tw, chh, s * .06f, s * .06f));
         circle(g, cx - tw / 2 + s * .026f, top + chh / 2, s * .009f, LAYER_COLOR[layer]);
         text(g, chip, cx + s * .012f, top + chh / 2 + s * .013f, s * .036f, 0xffe8f4f2, true);
-        int legend = layer == 3 ? 3 : layer == 2 || layer == 0 || layer == 4 ? 1 : 2;
-        float lw = s * .26f, lx = cx - lw / 2, ly = h * .205f, lh = s * .012f;
-        int[] cols = legend == 1 ? new int[]{0xff2673ff, 0xffe6edf2, 0xffff6a38} : legend == 2 ? new int[]{0xff59142a, 0xffff5656, 0xffffd9a0} : new int[]{0xff555769, 0xfffac64d, 0xff33ebb8};
-        g.setPaint(new LinearGradientPaint(lx, 0, lx + lw, 0, new float[]{0, .5f, 1}, new Color[]{col(cols[0]), col(cols[1]), col(cols[2])}));
-        g.fill(new RoundRectangle2D.Float(lx, ly, lw, lh, lh, lh));
         button(g, w * .22f, h * .26f, s * .058f, 3, layer);
         button(g, w * .78f, h * .26f, s * .058f, 0, layer);
         button(g, w * .09f, h * .5f, s * .05f, 1, layer);
@@ -166,12 +161,59 @@ public class Preview {
         int nn = cards.size(); float dy = ct + ch + s * .025f, gap = s * .022f, x0 = cx - gap * (nn - 1) / 2;
         for (int k = 0; k < nn; k++) circle(g, x0 + gap * k, dy, k == i ? s * .007f : s * .0045f, k == i ? 0xffe4fbf6 : 0x667f9a9e);
         float bx = cx, by = h * .935f, br = s * .04f;
-        ring(g, bx, by, br * 1.25f, 0x5546707a, 2);
-        g.setPaint(new GradientPaint(bx - br, by - br, col(0xffd5fff5), bx + br, by + br, col(0xff3f958d)));
-        g.fill(new RoundRectangle2D.Float(bx - br, by - br * .8f, 2 * br, 1.6f * br, br * 1.2f, br * 1.2f));
-        g.setColor(col(0xff0e232b)); g.fill(new RoundRectangle2D.Float(bx - br * .76f, by - br * .5f, 1.52f * br, br, br * .8f, br * .8f));
-        for (int e : new int[]{-1, 1}) { float ex = bx + e * br * .32f; g.setColor(col(0xffbdfef0)); g.fill(new RoundRectangle2D.Float(ex - br * .09f, by - br * .17f, br * .18f, br * .34f, br * .16f, br * .16f)); }
+        circle(g, bx, by, br, 0xcc12303a);
+        g.setColor(col(0xffcff7ee)); g.fill(new RoundRectangle2D.Float(bx - br * .2f, by - br * .55f, br * .4f, br * .67f, br * .4f, br * .4f));
+        g.setStroke(new BasicStroke(br * .1f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)); g.draw(new Arc2D.Float(bx - br * .36f, by - br * .4f, br * .72f, br * .7f, -20, -140, Arc2D.OPEN));
+        line(g, bx, by + br * .3f, bx, by + br * .5f, 0xffcff7ee, br * .1f);
+        if (SAY != null && !SAY.isEmpty()) {
+            g.setFont(font(s * .036f, true)); String m = SAY.length() > 22 ? SAY.substring(0, 21) + "…" : SAY;
+            float mw = Math.min(w * .74f, g.getFontMetrics().stringWidth(m) + s * .07f), my = h * .515f, mh = s * .068f;
+            g.setColor(col(0xf2f4fffc)); g.fill(new RoundRectangle2D.Float(cx - mw / 2, my, mw, mh, mh, mh));
+            Path2D t = new Path2D.Float(); t.moveTo(cx - s * .02f, my + 1); t.lineTo(cx + s * .005f, my - s * .025f); t.lineTo(cx + s * .02f, my + 1); t.closePath(); g.fill(t);
+            text(g, m, cx, my + mh / 2 + s * .013f, s * .036f, 0xff12303a, true);
+        }
         g.dispose();
+    }
+
+    /** Character proportions: enlarge the head (render only; physics keeps the anatomical mesh). Same as the GLSL. */
+    static double[] headScale(double[] p, int bone) {
+        if (bone != BodyModel.NECK) return p;
+        double k = HEAD_SCALE * ss(1.57, 1.62, p[1]);
+        return new double[]{p[0] * (1 + k), 1.665 + (p[1] - 1.665) * (1 + k) + .05 * k / HEAD_SCALE, .012 + (p[2] - .012) * (1 + k)};
+    }
+    static double HEAD_SCALE = .5; static String SAY = null;
+    static double BLINK = 0, SMILE = .7, TALK = 0;
+    static double ss(double e0, double e1, double x) { double t = cl((x - e0) / (e1 - e0)); return t * t * (3 - 2 * t); }
+    /** Character face + hair painted procedurally on the head (same formula as the GLSL in BodyGLView). */
+    static double[] face(double[] col, double[] p, int bone, double blink, double smile, double talk) {
+        if (bone != BodyModel.NECK) return col;
+        double qx = p[0] / .088, qy = (p[1] - 1.665) / .112, qz = (p[2] - .012) / .10;
+        if (qy < -.75) return col;
+        double[] hairC = {.33, .74, .72};
+        double fringe = .30 + .10 * Math.cos(qx * 9) * (qz > .3 ? 1 : 0) - .25 * Math.max(0, -qz);
+        double hair = ss(fringe - .03, fringe + .03, qy);
+        hair = Math.max(hair, ss(.05, -.15, qz) * ss(-.62, -.5, qy));
+        if (Math.abs(qx) > .82 && qy > -.35) hair = Math.max(hair, ss(.82, .9, Math.abs(qx)));
+        col = mix(col, hairC, hair);
+        if (qz > .4 && hair < .5) {
+            double ex = Math.abs(qx) - .34, ey = qy - .0;
+            double h = .19 * (1 - blink) + .025;
+            double d = Math.hypot(ex / .12, ey / h);
+            col = mix(col, new double[]{.09, .11, .18}, ss(1.08, .92, d));
+            double hl = Math.hypot((ex + .035) / .04, (ey - .06) / (.05 * (1 - blink) + .001));
+            col = mix(col, new double[]{1, 1, 1}, ss(1.2, .8, hl) * (1 - blink));
+            double bl = Math.hypot((Math.abs(qx) - .5) / .13, (qy + .24) / .07);
+            col = mix(col, new double[]{1, .58, .62}, .5 * ss(1, .2, bl));
+            if (talk > .05) {
+                double m = Math.hypot(qx / .1, (qy + .36) / (.025 + .07 * talk));
+                col = mix(col, new double[]{.35, .12, .16}, ss(1.08, .92, m));
+            } else if (Math.abs(qx) < .17) {
+                double y = -.38 + smile * .1 * (1 - (qx / .17) * (qx / .17)) * -1 + smile * .1;
+                double yc = -.38 + smile * .16 * (qx / .17) * (qx / .17);
+                col = mix(col, new double[]{.3, .14, .18}, ss(.028, .012, Math.abs(qy - yc)));
+            }
+        }
+        return col;
     }
 
     static BufferedImage body(Reconstruction r, long now, int layer, double ang) {
@@ -182,8 +224,8 @@ public class Preview {
         double dist = 6.1, el = .10, tx = 0, ty = .9; double ex = tx + dist * Math.sin(ang) * Math.cos(el), ey = ty + dist * Math.sin(el), ez = dist * Math.cos(ang) * Math.cos(el);
         double[] fw = {tx - ex, ty - ey, -ez}; double l = Lin.norm(fw); for (int i = 0; i < 3; i++) fw[i] /= l; double[] rt = BodyMesh.cross(fw, new double[]{0, 1, 0}); l = Lin.norm(rt); for (int i = 0; i < 3; i++) rt[i] /= l; double[] up = BodyMesh.cross(rt, fw);
         double focal = 1 / Math.tan(Math.toRadians(14));
-        int nv = r.nv; double[][] P = new double[nv][], N = new double[nv][], S = new double[nv][];
-        for (int v = 0; v < nv; v++) { int b = (int) r.mesh.bone[v]; int o = b * 16; double[] p = r.mesh.vertex(v), q = r.mesh.normalAt(v);
+        int nv = r.nv; double[][] P = new double[nv][], N = new double[nv][], S = new double[nv][], R = new double[nv][];
+        for (int v = 0; v < nv; v++) { int b = (int) r.mesh.bone[v]; int o = b * 16; double[] p = r.mesh.vertex(v), q = r.mesh.normalAt(v); R[v] = p; p = headScale(p, b);
             P[v] = new double[]{bones[o] * p[0] + bones[o + 4] * p[1] + bones[o + 8] * p[2] + bones[o + 12], bones[o + 1] * p[0] + bones[o + 5] * p[1] + bones[o + 9] * p[2] + bones[o + 13], bones[o + 2] * p[0] + bones[o + 6] * p[1] + bones[o + 10] * p[2] + bones[o + 14]};
             N[v] = new double[]{bones[o] * q[0] + bones[o + 4] * q[1] + bones[o + 8] * q[2], bones[o + 1] * q[0] + bones[o + 5] * q[1] + bones[o + 9] * q[2], bones[o + 2] * q[0] + bones[o + 6] * q[1] + bones[o + 10] * q[2]};
             double[] d = {P[v][0] - ex, P[v][1] - ey, P[v][2] - ez}; double zc = Lin.dot(d, fw); S[v] = new double[]{W / 2.0 + Lin.dot(d, rt) / zc * focal * H / 2, H / 2.0 - Lin.dot(d, up) / zc * focal * H / 2, zc}; }
@@ -196,11 +238,13 @@ public class Preview {
                 double[] nn = {w0 * N[a][0] + w1 * N[b][0] + w2 * N[cc][0], w0 * N[a][1] + w1 * N[b][1] + w2 * N[cc][1], w0 * N[a][2] + w1 * N[b][2] + w2 * N[cc][2]}; l = Lin.norm(nn); for (int i = 0; i < 3; i++) nn[i] /= l;
                 double[] wp = {w0 * P[a][0] + w1 * P[b][0] + w2 * P[cc][0], w0 * P[a][1] + w1 * P[b][1] + w2 * P[cc][1], w0 * P[a][2] + w1 * P[b][2] + w2 * P[cc][2]}; double[] V = {ex - wp[0], ey - wp[1], ez - wp[2]}; l = Lin.norm(V); for (int i = 0; i < 3; i++) V[i] /= l; if (Lin.dot(nn, V) < 0) for (int i = 0; i < 3; i++) nn[i] = -nn[i];
                 double fv = w0 * f[a] + w1 * f[b] + w2 * f[cc], cv = w0 * c[a] + w1 * c[b] + w2 * c[cc];
-                double[] base = {.6, .65, .7}, fc = base; double amt = 0;
+                double[] base = {.86, .85, .9}, fc = base; double amt = 0;
                 if (mode == 1) { double xx = fv * 1.4; double[] mid = {.9, .93, .95}; fc = xx < 0 ? mix(mid, new double[]{.15, .45, 1}, cl(-xx)) : mix(mid, new double[]{1, .4, .22}, cl(xx)); amt = cv; }
                 else if (mode == 2) { double tq = cl(fv * .5 + .5); fc = mix(new double[]{.35, .08, .16}, new double[]{1, .33, .33}, tq); for (int i = 0; i < 3; i++) fc[i] += new double[]{.4, .32, .18}[i] * Math.pow(tq, 4); amt = cv; }
                 else if (mode == 3) { fc = mix(mix(new double[]{.33, .34, .42}, new double[]{.98, .78, .3}, cl(fv * 2)), new double[]{.2, .92, .72}, cl(fv * 2 - 1)); amt = 1; }
                 double[] alb = mix(base, fc, cl(amt) * .95);
+                double[] rp = {w0 * R[a][0] + w1 * R[b][0] + w2 * R[cc][0], w0 * R[a][1] + w1 * R[b][1] + w2 * R[cc][1], w0 * R[a][2] + w1 * R[b][2] + w2 * R[cc][2]};
+                alb = face(alb, rp, (int) r.mesh.bone[a], BLINK, SMILE, TALK);
                 double[] L1 = {-.45, .8, .6}; l = Lin.norm(L1); for (int i = 0; i < 3; i++) L1[i] /= l; double[] L2 = {.7, .15, -.45}; l = Lin.norm(L2); for (int i = 0; i < 3; i++) L2[i] /= l;
                 double wrap = Math.max((Lin.dot(nn, L1) + .3) / 1.3, 0), back = Math.max(Lin.dot(nn, L2), 0) * .3; double[] amb = mix(new double[]{.07, .08, .1}, new double[]{.26, .3, .34}, nn[1] * .5 + .5);
                 double[] Hh = {L1[0] + V[0], L1[1] + V[1], L1[2] + V[2]}; l = Lin.norm(Hh); for (int i = 0; i < 3; i++) Hh[i] /= l; double spec = Math.pow(Math.max(Lin.dot(nn, Hh), 0), 40) * .2; double rim = Math.pow(1 - Math.max(Lin.dot(nn, V), 0), 3);

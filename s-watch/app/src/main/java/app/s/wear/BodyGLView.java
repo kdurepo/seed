@@ -18,23 +18,44 @@ final class BodyGLView extends GLSurfaceView implements GLSurfaceView.Renderer {
     private static final String BODY_VS =
             "uniform mat4 uVP; uniform mat4 uBones[22];\n" +
             "attribute vec3 aPos; attribute vec3 aNor; attribute float aBone; attribute vec2 aData;\n" +
-            "varying vec3 vN; varying vec3 vW; varying vec2 vD;\n" +
-            "void main(){ mat4 m = uBones[int(aBone + 0.5)]; vec4 w = m * vec4(aPos, 1.0);\n" +
-            " vW = w.xyz; vN = (m * vec4(aNor, 0.0)).xyz; vD = aData; gl_Position = uVP * w; }\n";
+            "varying vec3 vN; varying vec3 vW; varying vec2 vD; varying vec3 vR; varying float vB;\n" +
+            "void main(){ mat4 m = uBones[int(aBone + 0.5)]; vec3 p = aPos;\n" +
+            // character proportions: enlarged head (render only; the physics mesh stays anatomical)
+            " if (abs(aBone - 3.0) < 0.5) { float k = 0.5 * smoothstep(1.57, 1.62, p.y); p = vec3(p.x * (1.0 + k), 1.665 + (p.y - 1.665) * (1.0 + k) + 0.1 * k, 0.012 + (p.z - 0.012) * (1.0 + k)); }\n" +
+            " vec4 w = m * vec4(p, 1.0);\n" +
+            " vW = w.xyz; vN = (m * vec4(aNor, 0.0)).xyz; vD = aData; vR = aPos; vB = aBone; gl_Position = uVP * w; }\n";
     private static final String BODY_FS =
             "precision mediump float;\n" +
-            "uniform vec3 uEye; uniform float uMode;\n" +
-            "varying vec3 vN; varying vec3 vW; varying vec2 vD;\n" +
+            "uniform vec3 uEye; uniform float uMode; uniform float uBlink; uniform float uSmile; uniform float uTalk;\n" +
+            "varying vec3 vN; varying vec3 vW; varying vec2 vD; varying vec3 vR; varying float vB;\n" +
+            // character face and hair, painted procedurally on the head in rest-pose coordinates
+            "vec3 face(vec3 col){ if (abs(vB - 3.0) > 0.5) return col;\n" +
+            " vec3 q = (vR - vec3(0.0, 1.665, 0.012)) / vec3(0.088, 0.112, 0.10); if (q.y < -0.75) return col;\n" +
+            " float fr = 0.30 + 0.10 * cos(q.x * 9.0) * step(0.3, q.z) - 0.25 * max(0.0, -q.z);\n" +
+            " float hair = smoothstep(fr - 0.03, fr + 0.03, q.y);\n" +
+            " hair = max(hair, smoothstep(0.05, -0.15, q.z) * smoothstep(-0.62, -0.5, q.y));\n" +
+            " if (q.y > -0.35) hair = max(hair, smoothstep(0.82, 0.9, abs(q.x)));\n" +
+            " col = mix(col, vec3(0.33, 0.74, 0.72), hair);\n" +
+            " if (q.z > 0.4 && hair < 0.5) {\n" +
+            "  vec2 e = vec2(abs(q.x) - 0.34, q.y); float h = 0.19 * (1.0 - uBlink) + 0.025;\n" +
+            "  col = mix(col, vec3(0.09, 0.11, 0.18), smoothstep(1.08, 0.92, length(e / vec2(0.12, h))));\n" +
+            "  float hl = length((e + vec2(0.035, -0.06)) / vec2(0.04, 0.05 * (1.0 - uBlink) + 0.001));\n" +
+            "  col = mix(col, vec3(1.0), smoothstep(1.2, 0.8, hl) * (1.0 - uBlink));\n" +
+            "  col = mix(col, vec3(1.0, 0.58, 0.62), 0.5 * smoothstep(1.0, 0.2, length(vec2((abs(q.x) - 0.5) / 0.13, (q.y + 0.24) / 0.07))));\n" +
+            "  if (uTalk > 0.05) col = mix(col, vec3(0.35, 0.12, 0.16), smoothstep(1.08, 0.92, length(vec2(q.x / 0.1, (q.y + 0.36) / (0.025 + 0.07 * uTalk)))));\n" +
+            "  else if (abs(q.x) < 0.17) { float yc = -0.38 + uSmile * 0.16 * (q.x / 0.17) * (q.x / 0.17); col = mix(col, vec3(0.30, 0.14, 0.18), smoothstep(0.028, 0.012, abs(q.y - yc))); }\n" +
+            " }\n" +
+            " return col; }\n" +
             "vec3 diverging(float x){ vec3 mid = vec3(0.90,0.93,0.95); return x < 0.0 ? mix(mid, vec3(0.15,0.45,1.0), clamp(-x,0.0,1.0)) : mix(mid, vec3(1.0,0.40,0.22), clamp(x,0.0,1.0)); }\n" +
             "vec3 pulse(float x){ float t = clamp(x*0.5+0.5, 0.0, 1.0); return mix(vec3(0.35,0.08,0.16), vec3(1.0,0.33,0.33), t) + vec3(0.40,0.32,0.18)*pow(t,4.0); }\n" +
             "vec3 confmap(float c){ return mix(mix(vec3(0.33,0.34,0.42), vec3(0.98,0.78,0.30), clamp(c*2.0,0.0,1.0)), vec3(0.20,0.92,0.72), clamp(c*2.0-1.0,0.0,1.0)); }\n" +
             "void main(){\n" +
             " vec3 N = normalize(vN); vec3 V = normalize(uEye - vW); if (dot(N,V) < 0.0) N = -N;\n" +
-            " vec3 base = vec3(0.60,0.65,0.70); vec3 fc = base; float amt = 0.0;\n" +
+            " vec3 base = vec3(0.86,0.85,0.90); vec3 fc = base; float amt = 0.0;\n" +
             " if (uMode > 0.5 && uMode < 1.5) { fc = diverging(vD.x * 1.4); amt = vD.y; }\n" +
             " else if (uMode > 1.5 && uMode < 2.5) { fc = pulse(vD.x); amt = vD.y; }\n" +
             " else if (uMode > 2.5) { fc = confmap(vD.x); amt = 1.0; }\n" +
-            " vec3 albedo = mix(base, fc, clamp(amt,0.0,1.0) * 0.95);\n" +
+            " vec3 albedo = face(mix(base, fc, clamp(amt,0.0,1.0) * 0.95));\n" +
             " vec3 L1 = normalize(vec3(-0.45,0.80,0.60)); vec3 L2 = normalize(vec3(0.70,0.15,-0.45));\n" +
             " float wrap = max((dot(N,L1) + 0.30) / 1.30, 0.0); float back = max(dot(N,L2),0.0) * 0.30;\n" +
             " vec3 amb = mix(vec3(0.07,0.08,0.10), vec3(0.26,0.30,0.34), N.y*0.5+0.5);\n" +
@@ -157,6 +178,12 @@ final class BodyGLView extends GLSurfaceView implements GLSurfaceView.Renderer {
         GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(body, "uBones"), BodyModel.JOINTS, false, bones, 0);
         GLES20.glUniform3f(GLES20.glGetUniformLocation(body, "uEye"), ex, ey, ez);
         GLES20.glUniform1f(GLES20.glGetUniformLocation(body, "uMode"), mode);
+        long up = android.os.SystemClock.uptimeMillis(); long ph = up % 4300;
+        float blink = ph < 140 ? (float) Math.sin(Math.PI * ph / 140.0) : 0;
+        float talk = hud.talking() ? (float) (.5 + .5 * Math.sin(up / 70.0)) * (float) (.6 + .4 * Math.sin(up / 173.0)) : 0;
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(body, "uBlink"), blink);
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(body, "uSmile"), hud.mood());
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(body, "uTalk"), talk);
         int aPos = GLES20.glGetAttribLocation(body, "aPos"), aNor = GLES20.glGetAttribLocation(body, "aNor"), aBone = GLES20.glGetAttribLocation(body, "aBone"), aData = GLES20.glGetAttribLocation(body, "aData");
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vbo);
         GLES20.glEnableVertexAttribArray(aPos); GLES20.glVertexAttribPointer(aPos, 3, GLES20.GL_FLOAT, false, 28, 0);

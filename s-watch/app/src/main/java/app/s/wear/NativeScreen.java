@@ -11,11 +11,12 @@ final class NativeScreen extends View {
 
     /** One sensor card: title, main value + unit, one short line, optional waveform, confidence (<0 = none), 3D layer to show. */
     static final class Card {
-        final String key, title, value, unit, sub; final float[] wave; final float conf; final int color, layer;
+        final String key, title, value, unit, sub; String line = ""; final float[] wave; final float conf; final int color, layer;
         Card(String key, String title, String value, String unit, String sub, double[] wave, double conf, int color, int layer) {
             this.key = key; this.title = title; this.value = value; this.unit = unit; this.sub = sub == null ? "" : sub;
             this.wave = norm(wave); this.conf = (float) conf; this.color = color; this.layer = layer;
         }
+        Card say(String s) { line = s == null ? "" : s; return this; }
         private static float[] norm(double[] x) {
             if (x == null || x.length < 2) return null;
             if (x.length > 120) { double[] y = new double[120]; for (int i = 0; i < 120; i++) { int a = i * x.length / 120, b = Math.max(a + 1, (i + 1) * x.length / 120); double hi = x[a], lo = x[a]; for (int k = a; k < b; k++) { hi = Math.max(hi, x[k]); lo = Math.min(lo, x[k]); } y[i] = Math.abs(hi) > Math.abs(lo) ? hi : lo; } x = y; }
@@ -27,7 +28,7 @@ final class NativeScreen extends View {
         }
     }
 
-    static final String[] LAYERS = {"전신 복원", "혈류 맥파장", "전위장 · ECG", "신뢰도 지도", "PINN 전위장"};
+    static final String[] LAYERS = {"나", "맥박", "심장", "또렷함", "AI 예측"};
     static final int[] LAYER_COLOR = {0xff8fe3d6, 0xffff7a7a, 0xffffc067, 0xff7cf0c2, 0xffb69cff};
 
     final Actions actions;
@@ -45,6 +46,9 @@ final class NativeScreen extends View {
     private String cardKey = "";
     private float downX, downY, swipe; // horizontal card offset while dragging
     private boolean cardDrag;
+    private volatile float mood = .7f;
+    private int pokes;
+    static final String[] HELLO = {"안녕! 나 여기 있어요", "오늘도 같이 있을게요", "간지러워요 ㅎㅎ", "손목에서 다 느껴져요", "천천히 숨 쉬어 봐요"};
 
     NativeScreen(Context c, Actions callbacks) {
         super(c);
@@ -72,6 +76,11 @@ final class NativeScreen extends View {
     }
 
     void cards(java.util.List<Card> list) { cards = list; invalidate(); }
+    /** Character speech bubble. */
+    void say(String m) { if (m == null || m.isEmpty()) return; message = m; messageAt = System.currentTimeMillis(); invalidate(); }
+    void mood(float m) { mood = m; }
+    float mood() { return mood; }
+    boolean talking() { return state.equals("speak") || (!message.isEmpty() && System.currentTimeMillis() - messageAt < 1600); }
 
     private int cardIndex(java.util.List<Card> list) {
         for (int i = 0; i < list.size(); i++) if (list.get(i).key.equals(cardKey)) return i;
@@ -83,6 +92,7 @@ final class NativeScreen extends View {
         int i = Math.floorMod(cardIndex(list) + dir, list.size());
         cardKey = list.get(i).key; performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
         actions.card(list.get(i).layer);
+        say(list.get(i).line);
     }
 
     private void drawCard(Canvas c, Card k, float cx, float top, float cw, float ch, float s, int alpha) {
@@ -95,7 +105,6 @@ final class NativeScreen extends View {
         circle(c, r.left + s * .04f, r.top + s * .045f, s * .011f, a | (k.color & 0xffffff));
         p.setTextAlign(Paint.Align.LEFT); p.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); p.setTextSize(s * .034f); p.setColor(a | 0xbcd6d3);
         c.drawText(k.title, r.left + s * .065f, r.top + s * .057f, p);
-        if (k.conf >= 0) { p.setTextAlign(Paint.Align.RIGHT); p.setTextSize(s * .03f); p.setColor(a | 0x7f9a9e); c.drawText(Math.round(k.conf * 100) + "%", r.right - s * .035f, r.top + s * .057f, p); }
         // value
         p.setTextAlign(Paint.Align.LEFT); p.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); p.setTextSize(s * .085f); p.setColor(a | 0xeefcf9);
         float vx = r.left + s * .04f, vy = r.top + ch * .67f;
@@ -176,13 +185,6 @@ final class NativeScreen extends View {
         p.setColor(0x99102027); c.drawRoundRect(r, s * .03f, s * .03f, p);
         circle(c, r.left + s * .026f, r.centerY(), s * .009f, linked ? 0xff75efbd : LAYER_COLOR[layer]);
         text(c, chip, cx + s * .012f, r.centerY() + s * .013f, s * .036f, 0xffe8f4f2, true);
-        // legend: colour bar only
-        if (legend > 0) {
-            float lw = s * .26f, lx = cx - lw / 2, ly = h * .205f, lh = s * .012f;
-            int[] cols = legend == 1 ? new int[]{0xff2673ff, 0xffe6edf2, 0xffff6a38} : legend == 2 ? new int[]{0xff59142a, 0xffff5656, 0xffffd9a0} : new int[]{0xff555769, 0xfffac64d, 0xff33ebb8};
-            p.setShader(new LinearGradient(lx, 0, lx + lw, 0, cols, null, Shader.TileMode.CLAMP));
-            c.drawRoundRect(lx, ly, lx + lw, ly + lh, lh / 2, lh / 2, p); p.setShader(null);
-        }
         // controls: layers / settings at the top, sensors / phone at the sides
         button(c, w * .22f, h * .26f, s * .058f, 3, false);
         button(c, w * .78f, h * .26f, s * .058f, 0, false);
@@ -205,19 +207,19 @@ final class NativeScreen extends View {
         float bx = cx, by = h * .935f, br = s * .04f;
         int stateColor = state.equals("listen") ? 0xff71f2cf : state.equals("think") ? 0xff65b9e8 : state.equals("speak") ? 0xffefb36c : 0x5546707a;
         ring(c, bx, by, br * 1.25f, stateColor, 2);
-        p.setShader(new LinearGradient(bx - br, by - br, bx + br, by + br, 0xffd5fff5, 0xff3f958d, Shader.TileMode.CLAMP));
-        c.drawRoundRect(bx - br, by - br * .8f, bx + br, by + br * .8f, br * .6f, br * .6f, p); p.setShader(null);
-        p.setColor(0xff0e232b); c.drawRoundRect(bx - br * .76f, by - br * .5f, bx + br * .76f, by + br * .5f, br * .4f, br * .4f, p);
-        boolean blink = (android.os.SystemClock.uptimeMillis() % 4500) > 4380;
-        for (int i : new int[]{-1, 1}) { float ex = bx + i * br * .32f; p.setColor(0xffbdfef0); c.drawRoundRect(ex - br * .09f, by - br * (blink ? .04f : .17f), ex + br * .09f, by + br * (blink ? .04f : .17f), br * .08f, br * .08f, p); }
-        // transient message
-        if (!message.isEmpty() && System.currentTimeMillis() - messageAt < 3500) {
-            p.setTextSize(s * .032f);
-            String m = message.length() > 46 ? message.substring(0, 45) + "…" : message;
-            float mw = Math.min(w * .8f, p.measureText(m) + s * .06f);
-            RectF mr = new RectF(cx - mw / 2, h * .53f, cx + mw / 2, h * .53f + s * .06f);
-            p.setColor(0xd0142a31); c.drawRoundRect(mr, s * .03f, s * .03f, p);
-            text(c, m, cx, mr.centerY() + s * .011f, s * .032f, 0xffeafffa, false);
+        circle(c, bx, by, br, 0xcc12303a);
+        p.setColor(0xffcff7ee); c.drawRoundRect(bx - br * .2f, by - br * .55f, bx + br * .2f, by + br * .12f, br * .2f, br * .2f, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(br * .1f); c.drawArc(new RectF(bx - br * .36f, by - br * .4f, bx + br * .36f, by + br * .3f), 20, 140, false, p); p.setStyle(Paint.Style.FILL);
+        line(c, bx, by + br * .3f, bx, by + br * .5f, 0xffcff7ee, br * .1f);
+        // character speech bubble (points up at the character)
+        if (!message.isEmpty() && System.currentTimeMillis() - messageAt < 4000) {
+            p.setTextSize(s * .036f); p.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            String m = message.length() > 22 ? message.substring(0, 21) + "…" : message;
+            float mw = Math.min(w * .74f, p.measureText(m) + s * .07f), my = h * .515f, mh = s * .068f;
+            RectF mr = new RectF(cx - mw / 2, my, cx + mw / 2, my + mh);
+            p.setColor(0xf2f4fffc); c.drawRoundRect(mr, mh / 2, mh / 2, p);
+            Path tail = new Path(); tail.moveTo(cx - s * .02f, my + 1); tail.lineTo(cx + s * .005f, my - s * .025f); tail.lineTo(cx + s * .02f, my + 1); tail.close(); c.drawPath(tail, p);
+            text(c, m, cx, mr.centerY() + s * .013f, s * .036f, 0xff12303a, true);
         }
         postInvalidateDelayed(state.isEmpty() ? 300 : 100);
     }
@@ -245,7 +247,7 @@ final class NativeScreen extends View {
                     else if (x < w * .18f && Math.abs(y - h * .5f) < h * .1f) actions.sensors();
                     else if (x > w * .82f && Math.abs(y - h * .5f) < h * .1f) actions.phone();
                     else if (y > h * .87f) actions.listen();
-                    else { if (zoom > 1.01f) { zoom = 1; focusX = 0; focusY = 0; region = "전체"; } else { message = ""; } invalidate(); }
+                    else { if (zoom > 1.01f) { zoom = 1; focusX = 0; focusY = 0; region = "전체"; } else say(HELLO[pokes++ % HELLO.length]); invalidate(); }
                 }
                 return true;
         }

@@ -31,6 +31,10 @@ Layers (top-left button or voice `body_view`): whole-body, pulse field, ECG pote
 
 `BodyPINN` is a physics-informed network u_θ(x,y,z) (MLP 3‑24‑24‑1) trained continually on the watch with Adam. Its loss combines the KCL virtual sensors (weighted by posterior precision), the Laplace residual in source-free tissue (heart region excluded) and the insulated-skin Neumann condition ∂u/∂n = 0. That last condition is physics the equivalent-source fit does not impose. The PINN field is fused with the Kirchhoff–Helmholtz field by precision weighting in information form, so an untrained PINN adds nothing. Its quality comes from its own data and physics residuals. Weights persist with the personal model. Layer 5 shows the PINN field alone; the whole-body layer shows the fused field.
 
+### Character (2.0)
+
+The 3D body is now a character: an enlarged head with procedurally painted hair, eyes that blink, blush, and a mouth that smiles or moves while it talks. The head is enlarged only in the vertex shader; the physics mesh stays anatomical. Technical labels are replaced by plain words (나, 심장, 맥박, 숨, 또렷함, AI 예측). Each card has a short line the character says when you flip to it, and tapping the character makes it greet you. The bottom button is a microphone.
+
 ### Sensor card bar (1.9)
 
 The HUD keeps only the confidence arc, the layer chip with its colour bar, and the controls. Status and debug lines are gone. Below the body, a card bar shows one sensor at a time: whole-body reconstruction, ECG (with dataset QRS axis), PPG (with pulse-wave velocity), virtual sensors, posture, respiration, PINN, personal learning, and then every live raw channel. Swipe left or right, or tap, to flip cards. Each reconstruction card also switches the 3D body to its layer. The sensors and phone buttons moved to the left and right edges.

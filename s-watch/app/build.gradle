@@ -2,7 +2,7 @@ plugins { id 'com.android.application' version '8.7.3' }
 android {
  namespace 'app.s.wear'
  compileSdk 35
- defaultConfig { applicationId 'app.s.wear'; minSdk 30; targetSdk 35; versionCode 12; versionName '1.9.1' }
+ defaultConfig { applicationId 'app.s.wear'; minSdk 30; targetSdk 35; versionCode 13; versionName '2.0' }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
 dependencies {
