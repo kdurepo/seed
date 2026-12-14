@@ -483,7 +483,6 @@ public final class Jarvis {
                     if (t.startsWith("[")) c.put("values", new JSONArray(t));
                     else c.put("values", new JSONArray("[" + t.replaceAll("[^0-9.eE+-]+", ",").replaceAll("^,+|,+$", "") + "]"));
                 } catch (Exception ignored) {}
-                catch (Exception ignored) {}
             }
             if (c.optJSONArray("values") != null && c.optJSONArray("values").length() == 0 && !c.has("path")) c.put("values", new JSONArray().put(0));
         }
