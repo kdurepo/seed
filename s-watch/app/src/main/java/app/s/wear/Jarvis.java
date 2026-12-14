@@ -479,7 +479,10 @@ public final class Jarvis {
             Object v = c.opt("values");
             if (v instanceof String) {
                 String t = ((String) v).trim();
-                try { c.put("values", t.startsWith("[") ? new JSONArray(t) : new JSONArray(t.replaceAll("[^0-9.,eE+-]+", " ").trim().split("\\s+").length > 0 ? "[" + t.replaceAll("[^0-9.,eE+-]+", ",").replaceAll("^,+|,+$", "") + "]" : "[]")); }
+                try {
+                    if (t.startsWith("[")) c.put("values", new JSONArray(t));
+                    else c.put("values", new JSONArray("[" + t.replaceAll("[^0-9.eE+-]+", ",").replaceAll("^,+|,+$", "") + "]"));
+                } catch (Exception ignored) {}
                 catch (Exception ignored) {}
             }
             if (c.optJSONArray("values") != null && c.optJSONArray("values").length() == 0 && !c.has("path")) c.put("values", new JSONArray().put(0));
