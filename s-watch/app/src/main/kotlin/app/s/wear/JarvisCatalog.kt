@@ -414,7 +414,7 @@ internal object HudButton : A2uiBasicCatalogV1.Button {
                         drawRoundRect(Hud.Cyan.copy(alpha = if (primary) .30f else .08f), cornerRadius = cr)
                         drawRoundRect(Hud.Cyan.copy(alpha = .25f), cornerRadius = cr, style = Stroke(6f))
                         drawRoundRect(Hud.Cyan.copy(alpha = if (enabled) 1f else .35f), cornerRadius = cr, style = Stroke(2f))
-                    }
+                    } else drawRoundRect(Hud.Cyan.copy(alpha = if (enabled) .35f else .15f), cornerRadius = cr, style = Stroke(1.5f))
                 }
                 .clip(shape)
                 .clickable(enabled = enabled) { dispatchAction(action) }

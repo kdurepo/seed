@@ -309,4 +309,73 @@ class MemoryPreviewTest {
             "이번 달 일정 22건 중 14건을 마쳤어요. 5주차가 가장 바빴어요.")
         srv.shutdown()
     }
+
+    private fun btn(id: String, label: String, primary: Boolean = false) = listOf(
+        c(id, "Button", "child" to "${id}T", "variant" to (if (primary) "primary" else "borderless"), "action" to JSONObject().put("event", JSONObject().put("name", id))),
+        c("${id}T", "Text", "text" to label))
+
+    private fun domain(a: MemoryActivity, name: String, answer: String, title: String, ids: List<String>, comps: List<JSONObject>, top: JSONObject? = null) {
+        val list = JSONArray()
+        val rootKids = if (top != null) arr(top.getString("id"), "card") else arr("card")
+        list.put(c("root", "Column", "children" to rootKids, "align" to "center"))
+        if (top != null) list.put(top)
+        list.put(c("card", "Card", "child" to "col")).put(c("col", "Column", "children" to JSONArray(listOf("t") + ids), "align" to "center"))
+            .put(c("t", "Text", "text" to title, "variant" to "h5"))
+        comps.forEach { list.put(it) }
+        showOnScreen(JSONArray().put(msg("deleteSurface", JSONObject().put("surfaceId", "main")))
+            .put(msg("createSurface", JSONObject().put("surfaceId", "main").put("catalogId", JarvisCatalog.ID)))
+            .put(msg("updateComponents", JSONObject().put("surfaceId", "main").put("components", list))))
+        a.answer = answer; a.mood = Mood.Idle
+        settle()
+        repeat(3) { rule.onRoot().performTouchInput { swipeDown(startY = this.top + 10f, endY = bottom * .9f, durationMillis = 200) }; settle(400) }
+        shot("$name-a")
+        rule.onRoot().performTouchInput { swipeUp(startY = bottom * .85f, endY = this.top + 10f, durationMillis = 300) }
+        settle(800)
+        shot("$name-b")
+    }
+
+    @Test fun domains() {
+        rule.mainClock.autoAdvance = false
+        settle()
+        val a = rule.activity
+        showOnScreen(JSONArray().put(msg("createSurface", JSONObject().put("surfaceId", "main").put("catalogId", JarvisCatalog.ID)))
+            .put(msg("updateComponents", JSONObject().put("surfaceId", "main").put("components", JSONArray().put(c("root", "Text", "text" to ""))))))
+        fun row(id: String, vararg kids: String) = c(id, "Row", "children" to arr(*kids), "justify" to "spaceAround", "align" to "center")
+
+        domain(a, "20-health-3d", "심박 72, 산소포화도 97%로 안정적이에요.", "심장·혈류", listOf("r"),
+            listOf(row("r", "hr", "o2"), c("hr", "Stat", "value" to "72", "unit" to "bpm", "label" to "심박"), c("o2", "Gauge", "value" to 97, "min" to 80, "unit" to "%", "label" to "SpO₂", "tone" to "green")),
+            top = c("body", "Body3D", "layer" to 2, "label" to "혈류"))
+        domain(a, "21-fitness-3d", "오늘 8,432걸음, 목표의 84%예요.", "오늘 활동", listOf("r", "c"),
+            listOf(row("r", "st", "g"), c("st", "Stat", "value" to "8,432", "label" to "걸음"), c("g", "Gauge", "value" to 84, "unit" to "%", "label" to "목표"),
+                c("c", "Chart", "title" to "시간대별 걸음", "values" to JSONArray(listOf(0, 0, 120, 900, 1500, 600, 800, 1900, 1200, 700, 500, 192)), "unit" to "걸음", "xLabel" to "0–24시")),
+            top = c("body", "Body3D", "layer" to 0, "label" to "자세"))
+        domain(a, "22-sleep", "어젯밤 7시간 12분 잤고 깊은 잠은 1시간 40분이에요.", "수면", listOf("r", "c"),
+            listOf(row("r", "tot", "deep"), c("tot", "Stat", "value" to "7:12", "unit" to "h", "label" to "전체"), c("deep", "Stat", "value" to "1:40", "unit" to "h", "label" to "깊은 잠"),
+                c("c", "Chart", "title" to "수면 깊이", "values" to JSONArray(listOf(1, 2, 3, 3, 2, 1, 2, 3, 2, 1, 1, 2, 1, 0)), "xLabel" to "23–06시")))
+        domain(a, "23-finance", "삼성전자는 71,200원, 어제보다 1.8% 올랐어요.", "삼성전자", listOf("r", "c"),
+            listOf(row("r", "p", "d"), c("p", "Stat", "value" to "71,200", "unit" to "원", "label" to "현재가", "trend" to "up"), c("d", "Stat", "value" to "+1.8", "unit" to "%", "label" to "전일 대비", "tone" to "green"),
+                c("c", "Chart", "title" to "5일", "values" to JSONArray(listOf(69800, 70100, 69500, 69950, 71200)), "unit" to "원")))
+        domain(a, "24-weather", "오후 3시부터 비가 와요. 우산 챙기세요.", "서울 · 오늘", listOf("r", "c"),
+            listOf(row("r", "tmp", "rain"), c("tmp", "Stat", "value" to "8", "unit" to "°C", "label" to "지금"), c("rain", "Gauge", "value" to 70, "unit" to "%", "label" to "강수", "tone" to "cyan"),
+                c("c", "Chart", "title" to "기온", "values" to JSONArray(listOf(3, 5, 7, 8, 7, 5, 4)), "unit" to "°C", "xLabel" to "09–21시")))
+        domain(a, "25-transit", "472번 버스가 3분 뒤에 와요.", "가까운 정류장", listOf("r", "info") + listOf("go"),
+            listOf(row("r", "bus", "min"), c("bus", "Stat", "value" to "472", "label" to "버스"), c("min", "Stat", "value" to "3", "unit" to "분", "label" to "도착", "tone" to "amber"),
+                c("info", "Text", "text" to "신촌오거리 · 2정거장 전", "variant" to "caption")) + btn("go", "길 안내", true))
+        domain(a, "26-home", "거실은 23도, 습도 45%예요.", "거실", listOf("r", "acts"),
+            listOf(row("r", "t", "h"), c("t", "Gauge", "value" to 23, "min" to 10, "max" to 35, "unit" to "°", "label" to "온도", "tone" to "amber"), c("h", "Gauge", "value" to 45, "unit" to "%", "label" to "습도"),
+                row("acts", "on", "off")) + btn("on", "에어컨 켜기", true) + btn("off", "끄기"))
+        domain(a, "27-study", "오늘의 단어예요.", "오늘의 단어", listOf("w", "m", "ex", "acts"),
+            listOf(c("w", "Text", "text" to "serendipity", "variant" to "h2"), c("m", "Text", "text" to "뜻밖의 행운"), c("ex", "Text", "text" to "Finding this café was pure serendipity.", "variant" to "caption"),
+                row("acts", "k", "n")) + btn("k", "알아요", true) + btn("n", "다시 볼게요"))
+        domain(a, "28-cooking", "파스타 삶는 중이에요. 8분 30초 남았어요.", "파스타 타이머", listOf("r", "acts"),
+            listOf(row("r", "t", "g"), c("t", "Stat", "value" to "8:30", "label" to "남은 시간"), c("g", "Gauge", "value" to 15, "unit" to "%", "label" to "진행", "tone" to "amber"),
+                row("acts", "p", "x")) + btn("p", "일시정지") + btn("x", "취소"))
+        domain(a, "29-news", "오늘 IT 뉴스 세 가지예요.", "오늘 IT 뉴스", listOf("n1", "n1c", "d1", "n2", "n2c", "d2", "n3", "n3c"),
+            listOf(c("n1", "Text", "text" to "새 웨어러블 칩 공개"), c("n1c", "Text", "text" to "전력 30% 절감", "variant" to "caption"), c("d1", "Divider"),
+                c("n2", "Text", "text" to "AI 비서 표준 발표"), c("n2c", "Text", "text" to "기기 간 연동 쉬워져", "variant" to "caption"), c("d2", "Divider"),
+                c("n3", "Text", "text" to "배터리 신기술"), c("n3c", "Text", "text" to "충전 10분에 80%", "variant" to "caption")))
+        domain(a, "30-physics-3d", "몸 전기 신호가 정상 범위예요.", "전신 전기장", listOf("r"),
+            listOf(row("r", "v", "q"), c("v", "Stat", "value" to "1.1", "unit" to "mV", "label" to "R파"), c("q", "Gauge", "value" to 88, "unit" to "%", "label" to "신호 품질", "tone" to "green")),
+            top = c("body", "Body3D", "layer" to 1, "label" to "전기장"))
+    }
 }

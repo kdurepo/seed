@@ -450,6 +450,25 @@ public final class Jarvis {
     static final java.util.Set<String> TEXT_KEYS = new java.util.HashSet<>(java.util.Arrays.asList("text", "label", "unit", "title", "xLabel", "trend", "tone", "description"));
 
     /** Models often send numbers where the catalog wants text (Stat 72, Text 3.5): turn them into strings. */
+    /**
+     * Round-screen layout rule: two or more buttons side by side do not fit a 1.2-inch circle, so a Row made only of
+     * Buttons is stacked as a centred Column (the Wear OS chip pattern).
+     */
+    public static void stackButtonRows(JSONArray cs) {
+        java.util.Map<String, String> type = new java.util.HashMap<>();
+        for (int k = 0; k < cs.length(); k++) { JSONObject c = cs.optJSONObject(k); if (c != null) type.put(c.optString("id"), c.optString("component")); }
+        for (int k = 0; k < cs.length(); k++) {
+            JSONObject c = cs.optJSONObject(k);
+            if (c == null || !"Row".equals(c.optString("component"))) continue;
+            JSONArray ch = c.optJSONArray("children");
+            if (ch == null || ch.length() < 2) continue;
+            boolean allButtons = true;
+            for (int j = 0; j < ch.length(); j++) if (!"Button".equals(type.get(ch.optString(j)))) { allButtons = false; break; }
+            if (!allButtons) continue;
+            try { c.put("component", "Column").put("align", "center"); c.remove("justify"); } catch (org.json.JSONException ignored) {}
+        }
+    }
+
     static void fixTypes(JSONObject c) throws org.json.JSONException {
         String type = c.optString("component");
         // round screen: columns are centred unless the model chose otherwise

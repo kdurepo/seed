@@ -229,6 +229,7 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
             val m = (raw as? JSONObject) ?: runCatching { JSONObject(raw.toString()) }.getOrNull()
             if (m == null) { errors.add("message $i is not an object"); continue }
             if (!m.has("version")) m.put("version", A2UI_VERSION)
+            m.optJSONObject("updateComponents")?.optJSONArray("components")?.let { Jarvis.stackButtonRows(it) }
             m.optJSONObject("createSurface")?.let { cs ->
                 if (!cs.has("catalogId")) cs.put("catalogId", JarvisCatalog.ID)
                 // a new answer redraws its surface: replace one left from the previous answer instead of failing
