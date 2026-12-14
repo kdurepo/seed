@@ -202,7 +202,7 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
         }
         if (savedInstanceState == null) restoreSession()
         if (checkSelfPermission(Manifest.permission.BODY_SENSORS) != PackageManager.PERMISSION_GRANTED)
-            requestPermissions(arrayOf(Manifest.permission.BODY_SENSORS, Manifest.permission.ACTIVITY_RECOGNITION, Manifest.permission.RECORD_AUDIO), 7)
+            requestPermissions(arrayOf(Manifest.permission.BODY_SENSORS, Manifest.permission.ACTIVITY_RECOGNITION), 7) // the microphone is asked for on the first tap to talk
         val prefs = getSharedPreferences("memory", 0)
         textMode = prefs.getBoolean("textMode", false)
         if (!prefs.getBoolean("notice", false)) {
