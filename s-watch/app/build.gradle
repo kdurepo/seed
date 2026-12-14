@@ -2,7 +2,7 @@ plugins { id 'com.android.application'; id 'org.jetbrains.kotlin.plugin.compose'
 android {
  namespace 'app.s.wear'
  compileSdk { version = release(37) { minorApiLevel = 1 } }
- defaultConfig { applicationId 'app.s.wear'; minSdk 30; targetSdk 35; versionCode 52; versionName '4.5.1-release'; ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' } }
+ defaultConfig { applicationId 'app.s.wear'; minSdk 30; targetSdk 35; versionCode 53; versionName '4.5.2-fix'; ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' } }
  signingConfigs { shared { def ks=System.getenv('S_KEYSTORE'); if(ks){ storeFile file(ks); storePassword System.getenv('S_KEYSTORE_PASS'); keyAlias 's'; keyPassword System.getenv('S_KEYSTORE_PASS') } } }
  buildTypes {
   debug { if(System.getenv('S_KEYSTORE')) signingConfig signingConfigs.shared }

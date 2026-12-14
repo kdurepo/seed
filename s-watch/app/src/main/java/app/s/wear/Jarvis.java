@@ -473,6 +473,17 @@ public final class Jarvis {
         String type = c.optString("component");
         // round screen: columns are centred unless the model chose otherwise
         if ("Column".equals(type) && !c.has("align")) c.put("align", "center");
+        // charts: accept the common ways a model names and writes the series
+        if ("Chart".equals(type)) {
+            if (!c.has("values")) for (String alt : new String[]{"data", "series", "points", "y"}) if (c.has(alt)) { c.put("values", c.get(alt)); break; }
+            Object v = c.opt("values");
+            if (v instanceof String) {
+                String t = ((String) v).trim();
+                try { c.put("values", t.startsWith("[") ? new JSONArray(t) : new JSONArray(t.replaceAll("[^0-9.,eE+-]+", " ").trim().split("\\s+").length > 0 ? "[" + t.replaceAll("[^0-9.,eE+-]+", ",").replaceAll("^,+|,+$", "") + "]" : "[]")); }
+                catch (Exception ignored) {}
+            }
+            if (c.optJSONArray("values") != null && c.optJSONArray("values").length() == 0 && !c.has("path")) c.put("values", new JSONArray().put(0));
+        }
         java.util.Iterator<String> it = c.keys();
         java.util.List<String> keys = new java.util.ArrayList<>();
         while (it.hasNext()) keys.add(it.next());
@@ -601,10 +612,14 @@ public final class Jarvis {
         boolean uiRetried = false, emptyRetried = false;
         lastShown = false;
         try {
-            for (int round = 0; round < MAX_ROUNDS && answer == null; round++) {
+            // the last tool round and any retry after it answer without tools; retries get their own extra rounds
+            for (int round = 0; round < MAX_ROUNDS + 2 && answer == null; round++) {
                 if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
                 final StringBuilder live = new StringBuilder();
-                JSONObject reply = l.chatStream(messages, round == MAX_ROUNDS - 1 ? null : specs, MAX_TOKENS, piece -> {
+                boolean finalRound = round >= MAX_ROUNDS - 1;
+                if (finalRound && round == MAX_ROUNDS - 1)
+                    messages.put(new JSONObject().put("role", "user").put("content", "Stop calling tools. Give the final answer now from what you have: one or two Korean sentences, then the a2ui block if a screen helps."));
+                JSONObject reply = l.chatStream(messages, finalRound ? null : specs, MAX_TOKENS, piece -> {
                     live.append(piece);
                     if (p != null) p.step("say", speakable(live.toString()));
                 });

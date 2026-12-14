@@ -324,8 +324,12 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
                         "tool" -> {
                             val name = t.substringBefore(' ')
                             step = toolLabel(name)
-                            if (name != "show_ui") plan.add(PlanRow(name, toolLabel(name).removeSuffix(getString(R.string.plan_busy_suffix)), t.substringAfter(' ', "").take(60), false))
-                            else plan.add(PlanRow(name, getString(R.string.plan_build_screen), "", false))
+                            // the same tool with the same input is one step, not a new row each time it runs
+                            val detail = t.substringAfter(' ', "").take(60)
+                            if (plan.none { it.tool == name && it.detail == detail }) {
+                                if (name != "show_ui") plan.add(PlanRow(name, toolLabel(name).removeSuffix(getString(R.string.plan_busy_suffix)), detail, false))
+                                else plan.add(PlanRow(name, getString(R.string.plan_build_screen), "", false))
+                            }
                         }
                         "done" -> {
                             val i = plan.indexOfLast { it.tool == t && !it.done }
