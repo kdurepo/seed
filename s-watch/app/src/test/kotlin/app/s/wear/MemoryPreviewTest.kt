@@ -329,6 +329,9 @@ class MemoryPreviewTest {
         settle()
         repeat(3) { rule.onRoot().performTouchInput { swipeDown(startY = this.top + 10f, endY = bottom * .9f, durationMillis = 200) }; settle(400) }
         shot("$name-a")
+        rule.onRoot().performTouchInput { swipeUp(startY = bottom * .7f, endY = bottom * .3f, durationMillis = 400) }
+        settle(800)
+        shot("$name-m")
         rule.onRoot().performTouchInput { swipeUp(startY = bottom * .85f, endY = this.top + 10f, durationMillis = 300) }
         settle(800)
         shot("$name-b")
@@ -377,5 +380,29 @@ class MemoryPreviewTest {
         domain(a, "30-physics-3d", "몸 전기 신호가 정상 범위예요.", "전신 전기장", listOf("r"),
             listOf(row("r", "v", "q"), c("v", "Stat", "value" to "1.1", "unit" to "mV", "label" to "R파"), c("q", "Gauge", "value" to 88, "unit" to "%", "label" to "신호 품질", "tone" to "green")),
             top = c("body", "Body3D", "layer" to 1, "label" to "전기장"))
+    }
+
+    /** Real Sentinel-2 crops passed in with -Dsat.wide and -Dsat.zoom (skipped without them). */
+    @Test fun satellite() {
+        val wide = System.getProperty("sat.wide").orEmpty(); val zoom = System.getProperty("sat.zoom").orEmpty()
+        if (wide.isEmpty() || zoom.isEmpty()) return
+        fun uri(f: String) = "data:image/jpeg;base64," + java.util.Base64.getEncoder().encodeToString(File(f).readBytes())
+        rule.mainClock.autoAdvance = false
+        settle()
+        val a = rule.activity
+        a.mood = Mood.Thinking; a.heard = "내 위치 주변 위성으로 확대해서 분석해 줘"
+        fun lbl(id: Int) = a.getString(id).removeSuffix(a.getString(R.string.plan_busy_suffix))
+        listOf(lbl(R.string.tool_location_get) to "37.533 N 126.991 E · 용산", lbl(R.string.tool_web_search) to "Sentinel-2 위성 영상",
+            lbl(R.string.tool_image_analyze) to "녹지·수면·시가지", a.getString(R.string.plan_build_screen) to "")
+            .forEachIndexed { i, (l, d) -> a.plan.add(MemoryActivity.PlanRow("t$i", l, d, i < 3)) }
+        settle(450); shot("40-sat-plan")
+        a.plan.clear(); a.mood = Mood.Idle; a.heard = ""
+        fun row(id: String, vararg kids: String) = c(id, "Row", "children" to arr(*kids), "justify" to "spaceAround", "align" to "center")
+        domain(a, "41-sat-wide", "용산 일대예요. 가운데를 확대할게요.", "내 주변 · 8 km", listOf("img", "cap", "zin"),
+            listOf(c("img", "Image", "url" to uri(wide), "fit" to "cover"), c("cap", "Text", "text" to "Sentinel-2 · 2025-10-28", "variant" to "caption")) + btn("zin", "확대", true))
+        domain(a, "42-sat-zoom", "녹지가 27%, 한강 수면이 8%, 나머지는 시가지예요.", "확대 · 3 km", listOf("img", "r", "urb", "cap"),
+            listOf(c("img", "Image", "url" to uri(zoom), "fit" to "cover"), row("r", "veg", "wat"),
+                c("veg", "Gauge", "value" to 27, "unit" to "%", "label" to "녹지", "tone" to "green"), c("wat", "Gauge", "value" to 8, "unit" to "%", "label" to "수면", "tone" to "cyan"),
+                c("urb", "Stat", "value" to "65", "unit" to "%", "label" to "시가지"), c("cap", "Text", "text" to "Sentinel-2 · 10 m", "variant" to "caption")))
     }
 }
