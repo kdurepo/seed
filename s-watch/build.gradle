@@ -1,0 +1,5 @@
+// Plugin versions for every module. AGP 9 compiles Kotlin itself; the Compose compiler plugin is needed for the A2UI renderer.
+plugins {
+ id 'com.android.application' version '9.5.3' apply false
+ id 'org.jetbrains.kotlin.plugin.compose' version '2.2.20' apply false
+}

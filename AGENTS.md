@@ -14,6 +14,15 @@ Read it fully before you change anything. The user writes in Korean; reply in Ko
 
 The repo root `README.md` describes the wider "Seed" ecosystem vision. `docs/images/*.svg` holds its diagrams, and `math/` holds notes.
 
+## 1a. Memory (v3.0): the app is a dynamic Jarvis
+
+- **Launch screen = a glowing point of light (Jarvis) + the AI settings gear. Nothing else.** Tap the light to talk, long-press to type.
+- No feature screens are hard-coded. Jarvis (LLM, OpenAI-compatible endpoint) plans with **knowledge nodes** (JSON specs in `app/src/main/res/raw/knowledge.json`, plus learned ones in `files/knowledge.json`) and general tools, verifies, then **draws the screen with A2UI v0.9 messages** (tool `show_ui`).
+- Renderer: Google **A2UI** (Apache-2.0), official Jetpack Compose renderer `androidx.a2ui.compose:*` + `androidx.compose.material3:material3-a2ui` (1.0.0-alpha03). Catalog `s://jarvis/catalog/v1` = basic catalog + `Chart` + `Body3D` (`app/src/main/kotlin/app/s/wear/JarvisCatalog.kt`). Renderer errors are returned to the LLM for self-correction; button events come back as `[ui] {...}` turns.
+- Tools (`Jarvis.java`): show_ui, ui_catalog, knowledge_search/list/add, sensors_list/read (`memory/SensorHub`), open_body_hud (old `NativeActivity` 3D HUD + full sensor pipeline), web_search/web_fetch (`memory/Web`), math_eval/series_analyze (`memory/MathTool`), and all MasterHub tools (nodes, send_task, seed_* memory/skills/SAT/charts).
+- Do **not** add per-domain feature classes (pinn.py-style). Add knowledge nodes or general tools instead (user's design rule).
+- Kotlin is used only for the Compose/A2UI host (`app/src/main/kotlin`); engine code stays Java.
+
 ## 2. Layout
 
 ```
@@ -132,7 +141,7 @@ Use the private bundle `/mnt/project-files/wearable-s18/private/` (or the bundle
 
 ## 7. Build and test
 
-Requirements: JDK 17, Android SDK platform 35 and build-tools 35.0.0, Gradle 8.9, Go ≥ 1.22.
+Requirements (v3.0+): JDK 21, Android SDK platform 37.1 and build-tools 37.0.0 (A2UI/Compose need compileSdk 37.1), Gradle 9.9.4 with AGP 9.5.3 (built-in Kotlin 2.2.20 + Compose compiler plugin), Go ≥ 1.22.
 
 ```bash
 cd s-watch
@@ -140,7 +149,9 @@ export ANDROID_HOME=$HOME/.local/android-sdk
 export S_KEYSTORE=/path/to/s-shared.keystore
 export S_KEYSTORE_PASS=$(cat /path/to/s-shared.keystore.pass)
 cp /path/to/samsung-health-sensor-api.aar app/libs/
-gradle --no-daemon -q :hubcore:test :app:testDebugUnitTest :app:assembleDebug :phone:assembleDebug
+gradle --no-daemon -q :hubcore:test :app:testDebugUnitTest :app:assembleRelease :phone:assembleDebug
+# watch release APK (R8, ~4 MB, shared key): app/build/outputs/apk/release/app-release.apk
+# preview stills of the real MemoryActivity (Robolectric): add -Dpreview.out=/tmp/preview to the test run
 # APKs: app/build/outputs/apk/debug/app-debug.apk (watch), phone/build/outputs/apk/debug/phone-debug.apk
 # or run ./build-private.sh [samsung-sdk.zip] to install the SDK and Gradle and build everything
 
@@ -175,6 +186,24 @@ done   # add .exe for windows
 | (seed) | seed_mcp ported to Java (hubcore/seed), watch-owned ledger, phone/PC call through the watch |
 | 2.7 | core sensors only + Kirchhoff/math channels (head potential/EEG, chest potential, MMG, HRV, SpO2), body tap, all strings in resources, no hedging labels, start notice |
 | 2.7.1 | MakeHuman CC0 display mesh with scan wireframe, 2-bone skinning |
+| 3.2-sessions | no hard-coded UI text or colours (strings.xml, colors.xml), stop button for listen/think/speak, Gauge and Stat components and richer Chart, persisted sessions (new, list, resume with screens, delete); release built without R8 after the 3.1 launch failure, plus crash-safe screen |
+| 3.3-fast | one round trip for most answers: spoken text plus a fenced ```a2ui``` block in the same reply (Jarvis.parse), live sensors and top-3 knowledge nodes put in the first message, compact tool list, tools run in parallel (40 s cap, 6 rounds max); whole UI scaled to the real window from a 225 dp design (res/values/integers.xml), spoken answer shown above the cards |
+| 3.3.1-fast | fix: answers were dropped because the UI callback compared askThread with the main thread (bug since 3.2); every tool call gets a result; empty spoken text falls back to a string. Note: the 3.1 launch crash was NoClassDefFoundError androidx.collection.ArraySet (play-services-base) after R8 |
+| 3.4-stream | streamed replies (Llm.chatStream, SSE, max_tokens 1500) with sentence-by-sentence speech; only clean Korean text before any code/JSON is spoken (Jarvis.speakable); Jarvis.parse accepts any fence, bare JSON, one object per line, bare component lists, and adds missing createSurface/root; numbers in text fields coerced to strings (Stat value 72 used to fail validation and leave a text-only screen); prompt requires visual components; preview 06 renders a real-shaped model reply |
+| 3.5-sdk | LLM calls through the official OpenAI Java SDK 4.41.0 (memory/SdkChat: native tool calls, SSE streaming, ChatCompletionAccumulator); tool calls written as text (<tool_call:start ...>, <tool_call>{json}</tool_call>, <function=x>, bare JSON) are run too; clean() strips tags/JSON from screen and speech; calmer backdrop and plain answer text; answer-only screens use the scrolling layout so the gear never covers text; release back on R8 (14 MB) with -keep androidx.collection (the real 3.1 crash cause), unshrunk backup APK also delivered |
+| 4.0-design | rebuilt from the approved design canvas: launch (time, date, light, hint, gear), listening (green core, level bars, live words), work (plan list from tool calls, ticked on done), result; calmer palette (cyan info, amber stop/attention). OpenAI SDK removed again (Llm.chatStream), R8 off, abiFilters armeabi-v7a/arm64-v8a. New: Map3D A2UI component (MapLibre 11.13.5, Esri imagery + OpenFreeMap building heights as 3D extrusions, res/raw/map_style*.json), tools location_get (Fused Location + Geocoder) and map_analyze (MapSnapshotter JPEG to the same model as an image). Knowledge nodes now carry id, compute lines for math_eval, valid ranges and Korean keywords; spec in docs/jarvis-math-spec.md |
+| 4.1-generic | no domain content built in: knowledge.json is empty (formulas are found on the web and saved with knowledge_add), map/imagery URLs removed (Map3D takes the tiles/buildings sources the model found; memory/MapStyle builds the style), map_analyze replaced by generic image_analyze (any https image, or a map view rendered from a found tile template); prompt has no domain examples; docs/jarvis-math-spec.md now describes the format and flow only |
+| 4.2-mcp | MCP client (official io.modelcontextprotocol kotlin-sdk-client 0.8.4 + ktor-client-okhttp 3.2.3; 0.9+ needs Kotlin 2.4): menu → MCP 도구 (name, Streamable-HTTP URL, bearer token, stored in files/mcp_servers.json), tools listed as mcp_<server>_<tool> functions, McpTest against MockWebServer. knowledge_import(url) loads node packs; first pack s-watch/knowledge-packs/physics-sensing.json (KCL, volume-conductor dipole, Kirchhoff–Helmholtz, Kalman, inverse-variance fusion, complementary filter) with checked examples. App still ships no formulas. |
+| 4.2.1-mcp | Scenario previews (MemoryPreviewTest.scenarios: MCP menu/panel against a MockWebServer MCP, KCL virtual sensor, Kirchhoff–Helmholtz, Kalman fusion, MCP tool request). Fixes: the plan view now replaces the previous screen while a new request runs; Stat/Gauge text shrinks to fit side by side; chart titles no longer upper-cased. |
+| 4.2.2-round | Round-screen fit: the answer/screen scroll area fades content out from 82% of the radius (radial DstIn mask) instead of letting the rim cut it, side margins 30dp, bottom padding 64dp so the last row scrolls to the middle. |
+| 4.2.3-plain | System prompt STYLE rule (user: no needless words like 가상): speak only the answer (result, number, unit, one reason if it matters); no method/tool/source/pack names, filler or preambles; plain noun labels on screen. |
+| 4.3-text | Text mode switch in the menu (prefs "textMode"): tapping the light opens the input panel, answers are shown without TTS, hint reads 눌러서 입력하기. |
+| 4.3.1-text | Fix: busy state stayed on after an answer when the streamed sentences finished speaking before the request ended (no utterance left to fire onDone); a watchdog ends Speaking once the request is done and TTS is silent. |
+| 4.4-seed | App name Seed (string app_name), new vector logo (seed with the Jarvis light inside a HUD ring, green first leaf, palette colours), IconPreviewTest renders it. Package id unchanged (app.s.wear) so it installs over earlier builds. |
+| 4.5-release | JarvisE2ETest: real activity + Jarvis loop against a scripted streaming OpenAI-compatible MockWebServer (tool call, text tool call, cut-off reply retried, broken screen corrected, screen-only reply, empty reply, HTTP 500, text mode, MCP tool, follow-up with history). Fixes found by it: createSurface for an existing surface failed from the 2nd question on (now replaced); cut-off/lost screens re-asked once (finish_reason passed through Llm); MAX_TOKENS 4000; no filler text when only a screen comes back; columns centred by default; web search URLs moved to resources. |
+| 4.5.1-release | MemoryPreviewTest.domains: 11 domain screens (health/fitness/physics with Body3D, sleep, finance, weather, transit, home, study, cooking, news). Rows made only of Buttons are stacked as a centred Column (Jarvis.stackButtonRows, applied in show()); borderless buttons get a faint outline. |
+| 3.1-hud | sci-fi HUD look for the dynamic UI: Jarvis core rings, bezel gauge backdrop, holographic MakeHuman wireframe for Body3D, HUD Card/Button/Text/Divider/Row in the A2UI catalog |
+| 3.0-memory | launch screen is only Jarvis's light + AI settings; every screen generated at run time with A2UI; knowledge nodes as JSON; general tools (sensors, web, maths, memory, nodes, 3D body) |
 | 2.7.2 | reach synergies (whole body follows the wrist), world-frame arm compensation, ECG EMG/wander motion cues, reconstruction front, card swipe hints |
 
 The active PR is https://github.com/kdurepo/seed/pull/2. Its branch is `claude/project-thread-6j46ew` and its base is `claude/project-thread-egxnoj`.

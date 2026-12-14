@@ -26,15 +26,15 @@ if [[ ! -x "$SDKMANAGER" ]]; then
   mv "$T/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
   rm -rf "$T"
 fi
-if [[ ! -d "$ANDROID_HOME/platforms/android-35" || ! -d "$ANDROID_HOME/build-tools/35.0.0" ]]; then
-  "$SDKMANAGER" --licenses
-  "$SDKMANAGER" 'platforms;android-35' 'build-tools;35.0.0'
+if [[ ! -d "$ANDROID_HOME/platforms/android-37.1" || ! -d "$ANDROID_HOME/build-tools/37.0.0" ]]; then
+  yes | "$SDKMANAGER" --licenses >/dev/null || true
+  "$SDKMANAGER" 'platforms;android-37.1' 'build-tools;37.0.0'
 fi
-GRADLE="$HOME/.local/gradle-8.9/bin/gradle"
+GRADLE="$HOME/.local/gradle-9.9.4/bin/gradle"
 if [[ ! -x "$GRADLE" ]]; then
   mkdir -p "$HOME/.local"
   T=$(mktemp -d)
-  curl -fL --retry 3 https://services.gradle.org/distributions/gradle-8.9-bin.zip -o "$T/gradle.zip"
+  curl -fL --retry 3 https://services.gradle.org/distributions/gradle-9.9.4-bin.zip -o "$T/gradle.zip"
   unzip -q "$T/gradle.zip" -d "$HOME/.local"
   rm -rf "$T"
 fi
@@ -46,8 +46,8 @@ for name,content in json.loads(pathlib.Path('assets.json').read_text()).items():
     (root/name).write_text(content,encoding='utf-8')
 PY
 mkdir -p private-output
-"$GRADLE" --no-daemon testDebugUnitTest :hubcore:test assembleDebug
+"$GRADLE" --no-daemon testDebugUnitTest :hubcore:test assembleDebug :app:assembleRelease
 cp phone/build/outputs/apk/debug/phone-debug.apk private-output/S-v2.7-phone.apk 2>/dev/null || true
 
-cp app/build/outputs/apk/debug/app-debug.apk private-output/S-v2.7-private.apk
-echo "APK: s-watch/private-output/S-v2.7-private.apk"
+cp app/build/outputs/apk/release/app-release.apk private-output/S-v3.0-memory.apk
+echo "APK: s-watch/private-output/S-v3.0-memory.apk"
