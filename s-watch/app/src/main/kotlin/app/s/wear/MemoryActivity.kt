@@ -229,7 +229,13 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
             val m = (raw as? JSONObject) ?: runCatching { JSONObject(raw.toString()) }.getOrNull()
             if (m == null) { errors.add("message $i is not an object"); continue }
             if (!m.has("version")) m.put("version", A2UI_VERSION)
-            m.optJSONObject("createSurface")?.let { if (!it.has("catalogId")) it.put("catalogId", JarvisCatalog.ID) }
+            m.optJSONObject("createSurface")?.let { cs ->
+                if (!cs.has("catalogId")) cs.put("catalogId", JarvisCatalog.ID)
+                // a new answer redraws its surface: replace one left from the previous answer instead of failing
+                val id = cs.optString("surfaceId")
+                if (processor.activeSurfaces.value.any { it.id == id })
+                    runCatching { processor.processMessage(parser.parse(JSONObject().put("version", A2UI_VERSION).put("deleteSurface", JSONObject().put("surfaceId", id)).toString())) }
+            }
             try { processor.processMessage(parser.parse(m.toString())) }
             catch (e: A2uiException) { errors.add("message $i: ${e.message} at ${e.context}") }
         }
@@ -289,7 +295,7 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
         try { r.startListening(i) } catch (e: Exception) { mood = Mood.Idle; step = ""; showTyping = true }
     }
 
-    @Volatile private var askThread: Thread? = null
+    @Volatile internal var askThread: Thread? = null
 
     private fun toolLabel(name: String): String {
         if (jarvis.mcp.owns(name)) return getString(R.string.tool_mcp, name.removePrefix("mcp_").substringAfter('_'))
@@ -298,7 +304,7 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
         return if (id != 0) getString(id) else getString(R.string.memory_tool_busy)
     }
 
-    private fun ask(text: String) {
+    internal fun ask(text: String) {
         if (!jarvis.ready()) { showSettings = true; return }
         stopAll(quiet = true)
         spoken = 0
@@ -334,7 +340,8 @@ class MemoryActivity : ComponentActivity(), Jarvis.Screen {
                 askThread = null
                 step = ""
                 if (reply == null) { mood = Mood.Idle; return@runOnUiThread }
-                answer = reply.ifBlank { getString(R.string.memory_screen_ready) }
+                answer = reply.ifBlank { if (jarvis.lastShown) "" else getString(R.string.memory_no_answer) }
+                if (answer.isEmpty()) { mood = Mood.Idle; return@runOnUiThread }
                 if (textMode) mood = Mood.Idle else {
                     mood = Mood.Speaking
                     speakDone(answer, final = true)

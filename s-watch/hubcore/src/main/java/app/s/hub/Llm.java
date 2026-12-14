@@ -114,12 +114,16 @@ public final class Llm {
             if (!type.contains("event-stream")) {
                 ByteArrayOutputStream out = new ByteArrayOutputStream();
                 try (InputStream in = c.getInputStream()) { byte[] buf = new byte[8192]; int n; while ((n = in.read(buf)) != -1) out.write(buf, 0, n); }
-                JSONObject m = new JSONObject(out.toString("UTF-8")).getJSONArray("choices").getJSONObject(0).getJSONObject("message");
+                JSONObject ch0 = new JSONObject(out.toString("UTF-8")).getJSONArray("choices").getJSONObject(0);
+                JSONObject m = ch0.getJSONObject("message");
+                String fr0 = ch0.optString("finish_reason", "");
+                if (!fr0.isEmpty() && !"null".equals(fr0)) m.put("finish_reason", fr0);
                 String t = m.optString("content", "");
                 if (d != null && !t.isEmpty() && !"null".equals(t)) d.text(t);
                 return m;
             }
             StringBuilder content = new StringBuilder();
+            String finish = "";
             java.util.TreeMap<Integer, JSONObject> calls = new java.util.TreeMap<>();
             try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8))) {
                 String line;
@@ -133,6 +137,8 @@ public final class Llm {
                     try { ev = new JSONObject(data); } catch (Exception e) { continue; }
                     JSONArray ch = ev.optJSONArray("choices");
                     if (ch == null || ch.length() == 0) continue;
+                    String fr = ch.getJSONObject(0).optString("finish_reason", "");
+                    if (!fr.isEmpty() && !"null".equals(fr)) finish = fr;
                     JSONObject delta = ch.getJSONObject(0).optJSONObject("delta");
                     if (delta == null) continue;
                     Object t = delta.opt("content");
@@ -154,6 +160,7 @@ public final class Llm {
                 }
             }
             JSONObject m = new JSONObject().put("role", "assistant").put("content", content.toString());
+            if (!finish.isEmpty()) m.put("finish_reason", finish);   // read and removed by the caller before reuse
             if (!calls.isEmpty()) {
                 JSONArray a = new JSONArray();
                 int k = 0;

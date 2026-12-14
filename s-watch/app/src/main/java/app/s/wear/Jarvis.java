@@ -24,7 +24,7 @@ import java.util.Locale;
  */
 public final class Jarvis {
     static final int MAX_ROUNDS = 6;
-    static final int MAX_TOKENS = 1500;
+    static final int MAX_TOKENS = 4000;
     static final int TOOL_TIMEOUT_S = 40;
     /** The dynamic screen. {@link #show} returns null when every message was accepted, else the renderer's error for self-correction. */
     public interface Screen {
@@ -50,6 +50,8 @@ public final class Jarvis {
     /** A2UI messages drawn in this session, replayed when the session is resumed. */
     final JSONArray screenLog = new JSONArray();
     volatile Screen screen;
+    /** Whether the last ask() drew a screen (an empty spoken answer is fine then). */
+    volatile boolean lastShown;
     final java.io.File sessionDir;
     volatile String sessionId;
     volatile String sessionTitle = "";
@@ -65,6 +67,9 @@ public final class Jarvis {
         mcp = new app.s.wear.memory.Mcp(new java.io.File(c.getFilesDir(), "mcp_servers.json"), c.getString(R.string.mcp_client_name), ver == null ? "" : ver);
         new Thread(mcp::refreshAll, "mcp-init").start();
         Web.userAgent = c.getString(R.string.web_user_agent);
+        Web.searchUrl = c.getString(R.string.web_search_url);
+        Web.wikiApiUrl = c.getString(R.string.web_wiki_api_url);
+        Web.wikiPageUrl = c.getString(R.string.web_wiki_page_url);
         sessionDir = new java.io.File(c.getFilesDir(), "sessions");
         sessionDir.mkdirs();
         String last = hub.prefs.getString("jarvisSession", "");
@@ -276,7 +281,7 @@ public final class Jarvis {
                 if (s == null) return new JSONObject().put("error", "no screen");
                 JSONArray msgs = args.getJSONArray("messages");
                 String err = s.show(msgs);
-                if (err == null) logScreen(msgs);
+                if (err == null) { logScreen(msgs); lastShown = true; }
                 return err == null ? new JSONObject().put("ok", true) : new JSONObject().put("error", err);
             }
             case "ui_catalog": return new JSONObject().put("schema", s == null ? "" : s.catalogSchema());
@@ -447,6 +452,8 @@ public final class Jarvis {
     /** Models often send numbers where the catalog wants text (Stat 72, Text 3.5): turn them into strings. */
     static void fixTypes(JSONObject c) throws org.json.JSONException {
         String type = c.optString("component");
+        // round screen: columns are centred unless the model chose otherwise
+        if ("Column".equals(type) && !c.has("align")) c.put("align", "center");
         java.util.Iterator<String> it = c.keys();
         java.util.List<String> keys = new java.util.ArrayList<>();
         while (it.hasNext()) keys.add(it.next());
@@ -572,7 +579,8 @@ public final class Jarvis {
         JSONArray specs = tools();
         java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(4);
         String answer = null;
-        boolean uiRetried = false;
+        boolean uiRetried = false, emptyRetried = false;
+        lastShown = false;
         try {
             for (int round = 0; round < MAX_ROUNDS && answer == null; round++) {
                 if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
@@ -581,6 +589,8 @@ public final class Jarvis {
                     live.append(piece);
                     if (p != null) p.step("say", speakable(live.toString()));
                 });
+                String finish = reply.optString("finish_reason", "");
+                reply.remove("finish_reason");
                 JSONArray calls = reply.optJSONArray("tool_calls");
                 String content = reply.optString("content", "");
                 if (content.equals("null")) content = "";
@@ -592,17 +602,27 @@ public final class Jarvis {
                 if (calls == null || calls.length() == 0) {
                     Reply r = parse(content);
                     Screen s = screen;
+                    boolean shown = false;
                     if (r.ui != null && s != null) {
                         if (p != null) p.step("tool", "show_ui");
                         String err = s.show(r.ui);
                         if (p != null) p.step("done", "show_ui");
-                        if (err == null) logScreen(r.ui);
+                        if (err == null) { logScreen(r.ui); shown = true; lastShown = true; }
                         else if (!uiRetried) {
                             uiRetried = true;
                             messages.put(new JSONObject().put("role", "assistant").put("content", content));
                             messages.put(new JSONObject().put("role", "user").put("content", "Renderer error, send the corrected reply: " + err));
                             continue;
                         }
+                    }
+                    boolean screenLost = r.ui == null && (content.contains("```") || content.contains("createSurface") || content.contains("updateComponents"));
+                    if (!shown && !emptyRetried && (r.say.isEmpty() || "length".equals(finish) || screenLost)) {
+                        // cut off by the length limit, or nothing readable: ask once more for a short, complete reply
+                        emptyRetried = true;
+                        messages.put(new JSONObject().put("role", "assistant").put("content", Hub.clip(content, 2000)));
+                        messages.put(new JSONObject().put("role", "user").put("content", ("length".equals(finish) ? "Your reply was cut off at the length limit. " : "Your reply had no readable answer. ")
+                                + "Reply again, complete and short: one or two Korean sentences with the answer, then a small a2ui block (one Card, at most 3 values, at most 24 chart points)."));
+                        continue;
                     }
                     answer = r.say;
                     break;

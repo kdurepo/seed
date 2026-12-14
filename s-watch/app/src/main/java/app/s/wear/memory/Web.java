@@ -37,10 +37,13 @@ public final class Web {
         } finally { c.disconnect(); }
     }
 
+    /** Search endpoints (set from resources at start; %1$s = encoded query, %2$s = language, %3$d = limit). */
+    public static String searchUrl = "", wikiApiUrl = "", wikiPageUrl = "";
+
     public static JSONObject search(String q, int limit) throws Exception {
         JSONArray results = new JSONArray();
-        try {
-            String html = get("https://html.duckduckgo.com/html/?q=" + URLEncoder.encode(q, "UTF-8"), 600_000);
+        if (!searchUrl.isEmpty()) try {
+            String html = get(String.format(searchUrl, URLEncoder.encode(q, "UTF-8")), 600_000);
             Matcher m = Pattern.compile("class=\"result__a\"[^>]*href=\"([^\"]+)\"[^>]*>(.*?)</a>.*?class=\"result__snippet\"[^>]*>(.*?)</a>", Pattern.DOTALL).matcher(html);
             while (m.find() && results.length() < limit) {
                 String href = m.group(1);
@@ -50,13 +53,13 @@ public final class Web {
                 results.put(new JSONObject().put("title", text(m.group(2))).put("url", href).put("snippet", text(m.group(3))));
             }
         } catch (Exception ignored) {}
-        if (results.length() == 0) {
+        if (results.length() == 0 && !wikiApiUrl.isEmpty()) {
             String lang = q.matches(".*[\\uAC00-\\uD7A3].*") ? "ko" : "en";
-            JSONObject w = new JSONObject(get("https://" + lang + ".wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=" + limit + "&srsearch=" + URLEncoder.encode(q, "UTF-8"), 400_000));
+            JSONObject w = new JSONObject(get(String.format(java.util.Locale.ROOT, wikiApiUrl, URLEncoder.encode(q, "UTF-8"), lang, limit), 400_000));
             JSONArray a = w.getJSONObject("query").getJSONArray("search");
             for (int i = 0; i < a.length(); i++) {
                 JSONObject r = a.getJSONObject(i);
-                results.put(new JSONObject().put("title", r.optString("title")).put("url", "https://" + lang + ".wikipedia.org/wiki/" + URLEncoder.encode(r.optString("title").replace(' ', '_'), "UTF-8")).put("snippet", text(r.optString("snippet"))));
+                results.put(new JSONObject().put("title", r.optString("title")).put("url", String.format(wikiPageUrl, URLEncoder.encode(r.optString("title").replace(' ', '_'), "UTF-8"), lang)).put("snippet", text(r.optString("snippet"))));
             }
         }
         return new JSONObject().put("query", q).put("results", results);
