@@ -14,7 +14,7 @@ test('server serves the page and rejects unknown paths', async () => {
   const addr = await j.listen();
   const page = await fetch(`http://127.0.0.1:${addr.port}/`);
   assert.equal(page.status, 200);
-  assert.match(await page.text(), /id="jarvis"/);
+  assert.match(await page.text(), /id="log"/);
   const missing = await fetch(`http://127.0.0.1:${addr.port}/nope`);
   assert.equal(missing.status, 404);
   await j.close();

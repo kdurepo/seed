@@ -9,3 +9,9 @@ function validate(node) {
   if (!ALLOWED.has(node.component)) throw new Error(`component not in catalog: ${node.component}`);
   return { ...node, children: (node.children ?? []).map(validate) };
 }
+
+// A conversation turn: the agent answers with components, never raw HTML.
+export function message(role, children) {
+  if (role !== 'user' && role !== 'assistant') throw new Error(`unknown role: ${role}`);
+  return { type: 'message', role, children: children.map(validate) };
+}
