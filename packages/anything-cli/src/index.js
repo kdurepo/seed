@@ -3,6 +3,7 @@ import { createInterface } from 'node:readline/promises';
 import { stdin, stdout, argv, exit } from 'node:process';
 import { loadConfig, saveConfig, validateNetwork } from './config.js';
 import { launchOpenCode } from './opencode.js';
+import { initProject } from './opencode/init.js';
 
 export async function chooseNetwork(rl) {
   stdout.write('Choose your network\n  1) Public Network  - global P2P, token rewards\n  2) Private Network - invited members only\n');
@@ -20,6 +21,11 @@ export async function main(args = argv.slice(2), { home, launch = launchOpenCode
     config.network = validateNetwork(value);
     await saveConfig(config, home);
     stdout.write(`network set to ${config.network}\n`);
+    return 0;
+  }
+
+  if (command === 'init') {
+    stdout.write(`wrote ${await initProject(process.cwd())}\n`);
     return 0;
   }
 

@@ -6,6 +6,8 @@ import { PAGE_HTML } from './page.js';
 export function createJarvisServer({ port = 7077, host = '127.0.0.1' } = {}) {
   const clients = new Set();
   const messages = [];
+  const events = [];
+  const listeners = new Set();
 
   const server = createServer((req, res) => {
     if (req.url === '/events') {
@@ -20,11 +22,27 @@ export function createJarvisServer({ port = 7077, host = '127.0.0.1' } = {}) {
       res.end(PAGE_HTML);
       return;
     }
+    if (req.method === 'POST' && req.url === '/agent-event') {
+      let body = '';
+      req.on('data', (c) => { body += c; if (body.length > 65536) req.destroy(); });
+      req.on('end', () => {
+        try {
+          events.push(JSON.parse(body));
+          for (const fn of listeners) fn(events.at(-1));
+          res.writeHead(204).end();
+        } catch {
+          res.writeHead(400).end();
+        }
+      });
+      return;
+    }
     res.writeHead(404).end();
   });
 
   return {
     server,
+    events,
+    onAgentEvent(fn) { listeners.add(fn); },
     push(message) {
       messages.push(message);
       const line = `data: ${JSON.stringify(message)}\n\n`;
