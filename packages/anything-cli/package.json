@@ -1,0 +1,12 @@
+{
+  "name": "@anything/cli",
+  "version": "0.1.0",
+  "description": "Anything: run OpenCode with a P2P network choice (public or private)",
+  "type": "module",
+  "bin": { "anything": "src/index.js" },
+  "files": ["src"],
+  "engines": { "node": ">=22" },
+  "scripts": { "test": "node --test" },
+  "license": "UNLICENSED",
+  "private": true
+}
