@@ -3,10 +3,28 @@
   "version": "0.1.0",
   "description": "Anything: run OpenCode with a P2P network choice (public or private)",
   "type": "module",
-  "bin": { "anything": "src/index.js" },
-  "files": ["src"],
-  "engines": { "node": ">=22" },
-  "scripts": { "test": "node --test" },
+  "bin": {
+    "anything": "src/index.js"
+  },
+  "files": [
+    "src"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
   "license": "UNLICENSED",
-  "private": true
+  "private": true,
+  "dependencies": {
+    "@chainsafe/libp2p-gossipsub": "^14.1.2",
+    "@chainsafe/libp2p-noise": "^16.1.5",
+    "@chainsafe/libp2p-yamux": "^7.0.4",
+    "@libp2p/identify": "^3.0.39",
+    "@libp2p/pnet": "^2.0.47",
+    "@libp2p/tcp": "^10.1.19",
+    "@multiformats/multiaddr": "^12.5.1",
+    "libp2p": "^2.10.0"
+  }
 }
