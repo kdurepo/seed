@@ -4,6 +4,7 @@ import { stdin, stdout, argv, exit } from 'node:process';
 import { loadConfig, saveConfig, validateNetwork } from './config.js';
 import { launchOpenCode } from './opencode.js';
 import { initProject } from './opencode/init.js';
+import { createJarvisServer } from './jarvis/server.js';
 
 export async function chooseNetwork(rl) {
   stdout.write('Choose your network\n  1) Public Network  - global P2P, token rewards\n  2) Private Network - invited members only\n');
@@ -40,8 +41,15 @@ export async function main(args = argv.slice(2), { home, launch = launchOpenCode
     await saveConfig(config, home);
   }
 
-  stdout.write(`Anything: ${config.network} network. Starting OpenCode...\n`);
-  return launch({ env: { ...process.env, ANYTHING_NETWORK: config.network } });
+  // The Jarvis screen runs beside OpenCode; labels come from the user's own config, not from code.
+  const jarvis = createJarvisServer({ port: config.port ?? 7077, strings: config.strings ?? {} });
+  const { port } = await jarvis.listen();
+  stdout.write(`Jarvis screen: http://127.0.0.1:${port}/\n`);
+  try {
+    return await launch({ env: { ...process.env, ANYTHING_NETWORK: config.network, ANYTHING_PORT: String(port) } });
+  } finally {
+    await jarvis.close();
+  }
 }
 
 const isMain = import.meta.url === `file://${argv[1]}`;

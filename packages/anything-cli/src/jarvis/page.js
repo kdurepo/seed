@@ -9,6 +9,7 @@ export const PAGE_HTML = `<!doctype html>
 <style>
   :root { color-scheme: dark; --bg:#0b1220; --panel:#111a2e; --line:#23304d; --ink:#e6edf7; --info:#38bdf8; --attn:#f5b041; --ok:#34d399; }
   * { box-sizing: border-box; }
+  p { margin: 0; }
   body { margin:0; height:100vh; display:grid; grid-template-columns: 1fr 360px; background:var(--bg); color:var(--ink); font:15px/1.55 system-ui, sans-serif; }
   #chat { display:flex; flex-direction:column; min-width:0; border-right:1px solid var(--line); }
   #log { flex:1; overflow:auto; padding:16px; display:flex; flex-direction:column; gap:12px; }
