@@ -5,6 +5,8 @@ import { loadConfig, saveConfig, validateNetwork } from './config.js';
 import { launchOpenCode } from './opencode.js';
 import { initProject } from './opencode/init.js';
 import { createJarvisServer } from './jarvis/server.js';
+import { run as runPanel } from './tui/panel.js';
+import { launchSplit } from './tui/split.js';
 
 export async function chooseNetwork(rl) {
   stdout.write('Choose your network\n  1) Public Network  - global P2P, token rewards\n  2) Private Network - invited members only\n');
@@ -14,7 +16,7 @@ export async function chooseNetwork(rl) {
   throw new Error('no network chosen');
 }
 
-export async function main(args = argv.slice(2), { home, launch = launchOpenCode } = {}) {
+export async function main(args = argv.slice(2), { home, launch = launchOpenCode, split = process.env.TMUX_DISABLE ? null : launchSplit } = {}) {
   const [command, value] = args;
 
   if (command === 'net' && value) {
@@ -27,6 +29,11 @@ export async function main(args = argv.slice(2), { home, launch = launchOpenCode
 
   if (command === 'init') {
     stdout.write(`wrote ${await initProject(process.cwd())}\n`);
+    return 0;
+  }
+
+  if (command === 'panel') {
+    await runPanel({ port: process.env.ANYTHING_PORT ?? 7077 });
     return 0;
   }
 
@@ -44,9 +51,14 @@ export async function main(args = argv.slice(2), { home, launch = launchOpenCode
   // The Jarvis screen runs beside OpenCode; labels come from the user's own config, not from code.
   const jarvis = createJarvisServer({ port: config.port ?? 7077, strings: config.strings ?? {} });
   const { port } = await jarvis.listen();
-  stdout.write(`Jarvis screen: http://127.0.0.1:${port}/\n`);
+  const env = { ...process.env, ANYTHING_NETWORK: config.network, ANYTHING_PORT: String(port) };
   try {
-    return await launch({ env: { ...process.env, ANYTHING_NETWORK: config.network, ANYTHING_PORT: String(port) } });
+    // Split the terminal: OpenCode left, Jarvis pane right. Without tmux, run OpenCode alone.
+    if (split) {
+      const self = `node ${JSON.stringify(argv[1])} panel`;
+      return await split({ opencode: 'opencode', panel: self, env: { ANYTHING_PORT: String(port), ANYTHING_NETWORK: config.network } });
+    }
+    return await launch({ env });
   } finally {
     await jarvis.close();
   }
