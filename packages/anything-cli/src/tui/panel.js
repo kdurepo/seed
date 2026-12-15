@@ -6,6 +6,7 @@ export function createPanel({ out = process.stdout, width = () => out.columns ??
   const turns = [];
   const surfaces = new Map();
   let actions = [];
+  let typing = null; // null: number keys press buttons; string: a line being typed
 
   function paint() {
     const w = Math.max(20, width() - 1);
@@ -15,7 +16,8 @@ export function createPanel({ out = process.stdout, width = () => out.columns ??
       lines.push(...t.children.flatMap((c) => renderNode(c, w - 2, actions)).map((l) => (t.role === 'user' ? `\x1b[36m›\x1b[0m ${l}` : `  ${l}`)));
     }
     for (const s of surfaces.values()) lines.push(...s.children.flatMap((c) => renderNode(c, w, actions)));
-    out.write('\x1b[2J\x1b[H' + lines.slice(-(out.rows ?? 40) + 1).join('\n'));
+    const prompt = typing === null ? '' : `\n\x1b[36m›\x1b[0m ${typing}\x1b[7m \x1b[0m`;
+    out.write('\x1b[2J\x1b[H' + lines.slice(-(out.rows ?? 40) + 2).join('\n') + prompt);
   }
 
   return {
@@ -24,7 +26,16 @@ export function createPanel({ out = process.stdout, width = () => out.columns ??
       else if (msg.type === 'surface') surfaces.set(msg.id, msg);
       paint();
     },
+    // Enter starts a line, Enter sends it, Esc cancels. Outside a line, digits press buttons.
     press(key) {
+      if (typing !== null) {
+        if (key === '\r') { if (typing.trim()) post('/chat', { text: typing }); typing = null; }
+        else if (key === '\x1b') typing = null;
+        else if (key === '\x7f') typing = typing.slice(0, -1);
+        else if (key >= ' ') typing += key;
+        return paint();
+      }
+      if (key === '\r') { typing = ''; return paint(); }
       const button = actions[Number(key) - 1];
       if (button) post('/action', { name: button.action ?? 'button', id: button.id });
     },

@@ -4,9 +4,12 @@ import { stdin, stdout, argv, exit } from 'node:process';
 import { loadConfig, saveConfig, validateNetwork } from './config.js';
 import { launchOpenCode } from './opencode.js';
 import { initProject } from './opencode/init.js';
-import { createJarvisServer } from './jarvis/server.js';
+import { startDaemon } from './daemon.js';
+import { Channel } from './chat/channel.js';
 import { run as runPanel } from './tui/panel.js';
 import { launchSplit } from './tui/split.js';
+import { launchChromium } from './browser/launch.js';
+import { connectP2P } from './net/connect.js';
 
 export async function chooseNetwork(rl) {
   stdout.write('Choose your network\n  1) Public Network  - global P2P, token rewards\n  2) Private Network - invited members only\n');
@@ -49,8 +52,9 @@ export async function main(args = argv.slice(2), { home, launch = launchOpenCode
   }
 
   // The Jarvis screen runs beside OpenCode; labels come from the user's own config, not from code.
-  const jarvis = createJarvisServer({ port: config.port ?? 7077, strings: config.strings ?? {} });
-  const { port } = await jarvis.listen();
+  const p2p = await connectP2P(config);
+  const jarvis = await startDaemon({ port: config.port ?? 7077, strings: config.strings ?? {}, Channel, launchBrowser: launchChromium, p2p: p2p?.settings ?? null });
+  const { port } = jarvis;
   const env = { ...process.env, ANYTHING_NETWORK: config.network, ANYTHING_PORT: String(port) };
   try {
     // Split the terminal: OpenCode left, Jarvis pane right. Without tmux, run OpenCode alone.
@@ -61,6 +65,7 @@ export async function main(args = argv.slice(2), { home, launch = launchOpenCode
     return await launch({ env });
   } finally {
     await jarvis.close();
+    await p2p?.stop();
   }
 }
 

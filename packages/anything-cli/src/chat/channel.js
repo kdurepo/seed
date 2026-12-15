@@ -31,7 +31,9 @@ export class Channel {
     this.log = [];
     bus.subscribe(name, (envelope) => {
       try {
-        this.log.push(open(key, envelope));
+        const m = open(key, envelope);
+        this.log.push(m);
+        this.onMessage?.(m);
       } catch {
         // wrong key or tampered envelope: dropped
       }

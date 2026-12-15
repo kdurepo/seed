@@ -25,7 +25,9 @@
     "@libp2p/pnet": "^2.0.47",
     "@libp2p/tcp": "^10.1.19",
     "@multiformats/multiaddr": "^12.5.1",
+    "jpeg-js": "^0.4.4",
     "libp2p": "^2.10.0",
+    "playwright-core": "^1.66.0",
     "solc": "^0.9.0",
     "viem": "^2.58.13"
   }

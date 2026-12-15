@@ -12,6 +12,6 @@ function validate(node) {
 
 // A conversation turn: the agent answers with components, never raw HTML.
 export function message(role, children) {
-  if (role !== 'user' && role !== 'assistant') throw new Error(`unknown role: ${role}`);
+  if (!['user', 'assistant', 'peer'].includes(role)) throw new Error(`unknown role: ${role}`);
   return { type: 'message', role, children: children.map(validate) };
 }

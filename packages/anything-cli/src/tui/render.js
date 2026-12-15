@@ -1,5 +1,7 @@
 // Draws A2UI components as terminal text, so the Jarvis screen sits beside OpenCode in the
 // same terminal. Output is plain lines with ANSI colour; width is the pane width in columns.
+import { halfBlocks } from './image.js';
+
 const C = { reset: '\x1b[0m', dim: '\x1b[2m', cyan: '\x1b[36m', green: '\x1b[32m', amber: '\x1b[33m', bold: '\x1b[1m' };
 const strip = (s) => s.replace(/\x1b\[[0-9;]*m/g, '');
 const pad = (s, w) => s + ' '.repeat(Math.max(0, w - [...strip(s)].length));
@@ -33,7 +35,11 @@ export function renderNode(node, width, actions = []) {
       return [`${C.green}${'█'.repeat(filled)}${C.dim}${'░'.repeat(cells - filled)}${C.reset} ${Math.round(Number(node.value) || 0)}%`];
     }
     case 'Image':
-      return [`${C.dim}[image]${C.reset}`]; // see kitty.js for terminals that can show pictures
+      try {
+        return halfBlocks(node.src, width, node.rows ?? 12);
+      } catch {
+        return [`${C.dim}[image]${C.reset}`];
+      }
     case 'Card': {
       const inner = Math.max(8, width - 4);
       const body = (node.children ?? []).flatMap((c) => renderNode(c, inner, actions));
