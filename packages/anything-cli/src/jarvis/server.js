@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
+import { PAGE_HTML } from './page.js';
 
-// Local Jarvis screen server. The agent pushes A2UI messages; the browser renders them.
+// Local Jarvis screen server. The agent pushes A2UI surfaces; the browser renders them.
 // Binds to loopback only; nothing is exposed to the network.
 export function createJarvisServer({ port = 7077, host = '127.0.0.1' } = {}) {
   const clients = new Set();
@@ -16,7 +17,7 @@ export function createJarvisServer({ port = 7077, host = '127.0.0.1' } = {}) {
     }
     if (req.url === '/' || req.url === '/index.html') {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-      res.end('<!doctype html><meta charset="utf-8"><title>Anything</title><main id="jarvis"></main>');
+      res.end(PAGE_HTML);
       return;
     }
     res.writeHead(404).end();
